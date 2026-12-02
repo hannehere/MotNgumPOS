@@ -42,7 +42,7 @@ DEFAULTS: dict[str, Any] = {
         "com.grab.merchant": {
             "name": "grab",
             "label": "GRAB",
-            "code_patterns": [r"\bGF-?\d{2,6}\b", r"\bGM-?\d{2,6}\b"],
+            "code_patterns": [r"\bG[FM]-?\d{2,6}(?:MD|[TFMD])?\b"],
         }
     },
 }

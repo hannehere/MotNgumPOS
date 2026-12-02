@@ -88,4 +88,13 @@ class OrderParserTest {
         assertEquals(3, cups.size)
         assertEquals(listOf("Trà sữa trân châu đường đen", "Trà đào cam sả", "Trà đào cam sả"), cups.map { it.name })
     }
+
+    @Test
+    fun grabShortOrderNumberSuffixes() {
+        // GrabMerchant Handbook: T tự lấy, F đặt trước, M Mix&Match, D tại chỗ, MD Mix&Match tại chỗ
+        for (code in listOf("GF-567", "GM-789", "GF-567T", "GF-12F", "GM-301M", "GF-88D", "GM-45MD")) {
+            assertEquals(code, OrderParser.parse(listOf(code, "1x Trà sữa", "Tổng"), grab).code)
+        }
+        assertEquals("", OrderParser.parse(listOf("GF-567X", "1x Trà sữa"), grab).code)
+    }
 }

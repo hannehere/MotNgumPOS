@@ -97,6 +97,8 @@ class Prefs(context: Context) {
 
     companion object {
         const val DEFAULT_PACKAGES = "com.grab.merchant"
-        const val DEFAULT_CODE_REGEX = "\\bG[FM]-?\\d{2,6}\\b"
+        // Mã đơn ngắn Grab: GF-567, GM-789; hậu tố theo loại đơn (GrabMerchant Handbook):
+        // T = tự đến lấy, F = đặt trước, M = Mix & Match, D = ăn tại chỗ (quét QR), MD = Mix & Match tại chỗ
+        const val DEFAULT_CODE_REGEX = "\\bG[FM]-?\\d{2,6}(?:MD|[TFMD])?\\b"
     }
 }

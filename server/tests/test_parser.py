@@ -68,3 +68,11 @@ def test_manual_syntax():
     assert o.items[0].qty == 2 and o.items[0].options == ["Size L", "50% đường"] and o.items[0].note == "ít ngọt"
     assert (o.items[1].name, o.items[1].qty) == ("Cà phê đen", 3)
     assert o.note == "mang đi"
+
+
+def test_grab_short_order_number_suffixes():
+    # Theo GrabMerchant Handbook: T tự lấy, F đặt trước, M Mix&Match, D tại chỗ, MD Mix&Match tại chỗ
+    for code in ["GF-567", "GM-789", "GF-567T", "GF-12F", "GM-301M", "GF-88D", "GM-45MD"]:
+        o = parse_order(f"{code}\n1x Trà sữa\nTổng", GRAB)
+        assert o.code == code, code
+    assert parse_order("GF-567X\n1x Trà sữa", GRAB).code == ""  # hậu tố lạ: không nhận

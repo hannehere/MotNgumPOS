@@ -33,7 +33,7 @@
     "com.grab.merchant": {
       "name": "grab",
       "label": "GRAB",
-      "code_patterns": ["\\bGF-?\\d{2,6}\\b", "\\bGM-?\\d{2,6}\\b"]
+      "code_patterns": ["\\bG[FM]-?\\d{2,6}(?:MD|[TFMD])?\\b"]
     }
   }
 }

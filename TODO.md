@@ -11,7 +11,8 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 ## P0 – Bắt buộc trước khi dùng bán hàng thật
 
 ### Thông tin cần chủ quán cung cấp
-- [ ] 👤 Khổ tem đang dùng (rộng × cao × khe, mm) — mặc định đang để 50 × 30 × 2
+- [ ] 👤 Xác nhận khổ tem đang mua — mặc định 50 × 30 × 2 mm (khổ phổ biến nhất cho tem ly trà sữa);
+      nếu dùng khổ khác (40×25, 50×35, 37×30…) thì nhập lại trong Cài đặt
 - [ ] 👤 Model tablet/điện thoại + phiên bản Android
 - [ ] 👤 IP của máy in XP-365B (in trang self-test) và đặt IP cố định trong router
 
@@ -26,7 +27,8 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 - [ ] 👤 Mở 5–10 đơn thật đủ kiểu (1 món, nhiều món, có topping, có ghi chú, đơn dài phải cuộn),
       bấm **📄 Chữ gốc → Copy** và gửi lại
 - [ ] 💻 Chỉnh `OrderParser.kt` (và `parser.py`) theo chữ thật, thêm từng đơn vào test
-- [ ] 💻 Kiểm tra regex mã đơn `GF-xxx` có đúng định dạng mã Grab Việt Nam đang hiển thị không
+- [x] 💻 Mẫu mã đơn theo GrabMerchant Handbook: `GF-567`, `GM-789` + hậu tố loại đơn T/F/M/D/MD
+- [ ] 💻 Đối chiếu với mã đơn trên app Grab **Việt Nam** (tài liệu tìm được là bản Philippines)
 - [ ] 💻 Kiểm tra tự mở đơn khi có thông báo trên đúng phiên bản Android của tablet
       (Android 14+ hạn chế mở app từ nền; màn hình tắt / đang ở app khác)
 - [ ] 💻 Kiểm tra tự cuộn chỉ cuộn danh sách, không bấm nhầm nút Chấp nhận/Từ chối
