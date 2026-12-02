@@ -36,7 +36,7 @@ object OrderParser {
     private val I = setOf(RegexOption.IGNORE_CASE)
 
     private val RE_PRICE_ONLY = Regex("^[-+]?\\s*\\d{1,3}(?:[.,\\s]\\d{3})*(?:[.,]\\d+)?\\s*$CUR?$", I)
-    private val RE_TRAILING_PRICE = Regex("\\s+[-+]?\\d{1,3}(?:[.,]\\d{3})+\\s*$CUR?$|\\s+\\d+\\s*$CUR$", I)
+    private val RE_TRAILING_PRICE = Regex("\\s+[-+]?\\d{1,3}(?:[.,]\\d{3})+\\s*$CUR?$|\\s+\\d+\\s*$CUR$|\\s+0$", I)
     private val RE_QTY_FIRST = Regex("^(\\d{1,2})\\s*[xX×*]\\s*(\\S.*)$")
     private val RE_QTY_ONLY = Regex("^(?:[xX×]\\s*)?(\\d{1,2})\\s*[xX×]?$")
     private val RE_NAME_QTY = Regex("^(\\S.*?)\\s+[xX×]\\s*(\\d{1,2})$")
@@ -46,6 +46,13 @@ object OrderParser {
     private val RE_CUSTOMER = Regex("^(?:khách\\s*hàng|khách|tên khách|customer|người nhận)\\s*[:：]?\\s*(.*)$", I)
     private val RE_BULLET = Regex("^[\\s•·\\-–+*▪◦>]+")
     private val RE_SPACES = Regex("[ \\t]+")
+
+    /** Ghi chú kiểu Grab VN: `Như - 'ÍT ĐÁ'` (tên người đặt - 'nội dung'), có thể xuống nhiều dòng. */
+    private val RE_DASH_NOTE = Regex("^(.{1,40}?)\\s+[-–]\\s+['‘’\"“](.*)$")
+    private val CLOSE_QUOTES = setOf('\'', '’', '‘', '"', '”')
+
+    /** Emoji / ký hiệu máy in không in được. */
+    private val RE_EMOJI = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{200D}\\x{20E3}]")
 
     /** Gặp các dòng này nghĩa là đã hết danh sách món. */
     val STOP_WORDS = listOf(
@@ -67,7 +74,7 @@ object OrderParser {
     fun norm(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFC)
             .replace(' ', ' ').replace("​", "")
-            .replace(RE_SPACES, " ").trim()
+            .replace(RE_EMOJI, "").replace(RE_SPACES, " ").trim()
 
     private fun low(s: String) = norm(s).lowercase()
 
@@ -109,21 +116,47 @@ object OrderParser {
         var expect: String? = null
         var inItems = false
         var done = false
+        // Mỗi tuỳ chọn có kèm giá (Grab VN: "Size M 500ml" + "6.000"/"0") hay không.
+        val priced = java.util.IdentityHashMap<Item, MutableList<Boolean>>()
+        // Ghi chú kiểu `Tên - 'nội dung…` chưa gặp dấu nháy đóng
+        var noteBuf: StringBuilder? = null
+        var noteWho = ""
+
+        fun addNote(text: String) {
+            val c = cur
+            if (c != null && !done) c.note = joinNote(c.note, text) else order.note = joinNote(order.note, text)
+        }
+
+        fun finishDashNote(body: String) {
+            val t = body.trim()
+            if (t.isNotEmpty()) addNote(if (noteWho.isNotEmpty()) "$noteWho: $t" else t)
+            noteBuf = null
+        }
+
+        fun newItem(item: Item) {
+            order.items.add(item)
+            priced[item] = mutableListOf()
+            cur = item
+            inItems = true
+        }
 
         for (line in lines) {
+            // --- đang đọc dở ghi chú nhiều dòng
+            val nb = noteBuf
+            if (nb != null) {
+                if (nb.length < 400) nb.append(' ').append(line)
+                if (line.last() in CLOSE_QUOTES) finishDashNote(nb.toString().dropLast(1))
+                continue
+            }
+
             if (order.code.isNotEmpty() && low(line) == order.code.lowercase()) continue
 
             if (expect != null) {
                 val target = expect
                 expect = null
                 if (!isIgnored(line) && !isStop(line)) {
-                    if (target == "note") {
-                        val c = cur
-                        if (c != null && !done) c.note = joinNote(c.note, line)
-                        else order.note = joinNote(order.note, line)
-                    } else if (order.customer.isEmpty()) {
-                        order.customer = line
-                    }
+                    if (target == "note") addNote(line)
+                    else if (order.customer.isEmpty()) order.customer = line
                     continue
                 }
             }
@@ -131,12 +164,16 @@ object OrderParser {
             val mNote = RE_NOTE.matchEntire(line)
             if (mNote != null) {
                 val v = mNote.groupValues[1].trim()
-                val c = cur
-                when {
-                    v.isEmpty() -> expect = "note"
-                    c != null && !done -> c.note = joinNote(c.note, v)
-                    else -> order.note = joinNote(order.note, v)
-                }
+                if (v.isEmpty()) expect = "note" else addNote(v)
+                continue
+            }
+
+            val mDash = RE_DASH_NOTE.matchEntire(line)
+            if (mDash != null && !done) {
+                noteWho = mDash.groupValues[1].trim()
+                val body = mDash.groupValues[2]
+                if (body.isNotEmpty() && body.last() in CLOSE_QUOTES) finishDashNote(body.dropLast(1))
+                else noteBuf = StringBuilder(body)
                 continue
             }
 
@@ -156,13 +193,19 @@ object OrderParser {
                 if (q in 1..99) { pendingQty = q; continue }
             }
 
+            // Dòng chỉ có giá: đánh dấu tuỳ chọn ngay trước nó là "có giá"
+            if (RE_PRICE_ONLY.matches(low(line))) {
+                val flags = cur?.let { priced[it] }
+                if (flags != null && flags.isNotEmpty()) flags[flags.size - 1] = true
+                continue
+            }
+
             if (isIgnored(line)) continue
 
             if (pendingQty != null) {
                 val (name, price) = stripPrice(line.replace(RE_BULLET, ""))
-                cur = Item(name = name, qty = pendingQty, price = price).also { order.items.add(it) }
+                newItem(Item(name = name, qty = pendingQty, price = price))
                 pendingQty = null
-                inItems = true
                 continue
             }
 
@@ -170,23 +213,36 @@ object OrderParser {
             if (mf != null) {
                 val (name, price) = stripPrice(mf.groupValues[2])
                 if (name.isNotEmpty() && !RE_PRICE_ONLY.matches(name)) {
-                    cur = Item(name = name, qty = mf.groupValues[1].toInt(), price = price).also { order.items.add(it) }
-                    inItems = true
+                    newItem(Item(name = name, qty = mf.groupValues[1].toInt(), price = price))
                     continue
                 }
             }
 
             val mn = RE_NAME_QTY.matchEntire(line)
             if (mn != null && RE_BULLET.find(line)?.range?.first != 0) {
-                cur = Item(name = mn.groupValues[1].trim(), qty = mn.groupValues[2].toInt()).also { order.items.add(it) }
-                inItems = true
+                newItem(Item(name = mn.groupValues[1].trim(), qty = mn.groupValues[2].toInt()))
                 continue
             }
 
             val c = cur
             if (c != null) {
-                val (opt, _) = stripPrice(line.replace(RE_BULLET, ""))
-                if (opt.isNotEmpty() && !isIgnored(opt)) c.options.add(opt)
+                val (opt, price) = stripPrice(line.replace(RE_BULLET, ""))
+                if (opt.isNotEmpty() && !isIgnored(opt)) {
+                    c.options.add(opt)
+                    priced[c]?.add(price.isNotEmpty())
+                }
+            }
+        }
+        noteBuf?.let { finishDashNote(it.toString()) }
+
+        // Grab VN: mỗi tuỳ chọn gồm "tên nhóm" (Size Cf, Độ Ngọt…) + "giá trị" + giá.
+        // Nếu món có tuỳ chọn kèm giá thì chỉ giữ các dòng giá trị (dòng ngay trước giá).
+        for (item in order.items) {
+            val flags = priced[item] ?: continue
+            if (flags.any { it } && flags.size == item.options.size) {
+                val kept = item.options.filterIndexed { i, _ -> flags[i] }
+                item.options.clear()
+                item.options.addAll(kept)
             }
         }
         order.items.removeAll { it.name.isEmpty() }

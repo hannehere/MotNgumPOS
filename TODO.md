@@ -24,11 +24,12 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 
 ### Thử với đơn GrabMerchant thật
 - [ ] 👤 Cài APK lên tablet, cấp đủ quyền (thông báo, Trợ năng, cài đặt hạn chế, pin không hạn chế)
-- [ ] 👤 Mở 5–10 đơn thật đủ kiểu (1 món, nhiều món, có topping, có ghi chú, đơn dài phải cuộn),
+- [ ] 👤 Mở thêm vài đơn thật đủ kiểu (đã có 1 đơn GF-303) (1 món, nhiều món, có topping, có ghi chú, đơn dài phải cuộn),
       bấm **📄 Chữ gốc → Copy** và gửi lại
 - [ ] 💻 Chỉnh `OrderParser.kt` (và `parser.py`) theo chữ thật, thêm từng đơn vào test
 - [x] 💻 Mẫu mã đơn theo GrabMerchant Handbook: `GF-567`, `GM-789` + hậu tố loại đơn T/F/M/D/MD
-- [ ] 💻 Đối chiếu với mã đơn trên app Grab **Việt Nam** (tài liệu tìm được là bản Philippines)
+- [x] 💻 Đối chiếu với đơn Grab **Việt Nam** thật (GF-303): mã `GF-303`; tuỳ chọn dạng *tên nhóm → giá trị → giá*;
+      ghi chú dạng `Tên - 'nội dung'`; emoji trong chữ — parser đã xử lý, có test
 - [ ] 💻 Kiểm tra tự mở đơn khi có thông báo trên đúng phiên bản Android của tablet
       (Android 14+ hạn chế mở app từ nền; màn hình tắt / đang ở app khác)
 - [ ] 💻 Kiểm tra tự cuộn chỉ cuộn danh sách, không bấm nhầm nút Chấp nhận/Từ chối

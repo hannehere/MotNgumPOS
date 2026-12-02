@@ -42,13 +42,18 @@ class ParsedOrder:
 # ---- Regex & từ khoá -------------------------------------------------------
 _CUR = r"(?:₫|đ|d|vnd|vnđ|k)"
 RE_PRICE_ONLY = re.compile(rf"^[-+]?\s*\d{{1,3}}(?:[.,\s]\d{{3}})*(?:[.,]\d+)?\s*{_CUR}?$", re.I)
-RE_TRAILING_PRICE = re.compile(rf"\s+[-+]?\d{{1,3}}(?:[.,]\d{{3}})+\s*{_CUR}?$|\s+\d+\s*{_CUR}$", re.I)
+RE_TRAILING_PRICE = re.compile(rf"\s+[-+]?\d{{1,3}}(?:[.,]\d{{3}})+\s*{_CUR}?$|\s+\d+\s*{_CUR}$|\s+0$", re.I)
 RE_QTY_FIRST = re.compile(r"^(\d{1,2})\s*[xX×*]\s*(\S.*)$")
 RE_QTY_ONLY = re.compile(r"^(?:[xX×]\s*)?(\d{1,2})\s*[xX×]?$")  # "2x", "2 x", "x2"
 RE_NAME_QTY = re.compile(r"^(\S.*?)\s+[xX×]\s*(\d{1,2})$")
 RE_NOTE = re.compile(r"^(?:ghi\s*chú|lưu\s*ý|note|notes|special instructions?)\s*(?:của\s+\S+(?:\s+\S+)?)?\s*[:：]?\s*(.*)$", re.I)
 RE_CUSTOMER = re.compile(r"^(?:khách\s*hàng|khách|tên khách|customer|người nhận)\s*[:：]?\s*(.*)$", re.I)
 RE_BULLET = re.compile(r"^[\s•·\-–+*▪◦>]+")
+# Ghi chú kiểu Grab VN: `Như - 'ÍT ĐÁ'` (tên người đặt - 'nội dung'), có thể xuống nhiều dòng
+RE_DASH_NOTE = re.compile(r"^(.{1,40}?)\s+[-–]\s+['‘’\"“](.*)$")
+CLOSE_QUOTES = set("'’‘\"”")
+# Emoji / ký hiệu máy in không in được
+RE_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D\u20E3]")
 
 # Gặp các dòng này nghĩa là đã hết danh sách món.
 STOP_WORDS = [
@@ -74,6 +79,7 @@ OPTION_HINTS = [
 def _norm(s: str) -> str:
     s = unicodedata.normalize("NFC", s or "")
     s = s.replace(" ", " ").replace("​", "")
+    s = RE_EMOJI.sub("", s)
     return re.sub(r"[ \t]+", " ", s).strip()
 
 
@@ -129,13 +135,37 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
     expect: str | None = None  # "note" | "customer" khi nhãn và giá trị nằm ở 2 dòng khác nhau
     in_items = False
     done = False
+    priced: dict[int, list[bool]] = {}  # id(item) -> mỗi tuỳ chọn có kèm giá hay không
+    note_buf: list[str] | None = None   # ghi chú `Tên - '...` chưa gặp dấu nháy đóng
+    note_who = ""
 
-    def push(item: Item) -> None:
-        nonlocal cur
+    def add_note(text: str) -> None:
+        if cur is not None and not done:
+            cur.note = (cur.note + "; " + text).strip("; ")
+        else:
+            order.note = (order.note + "; " + text).strip("; ")
+
+    def finish_dash_note(body: str) -> None:
+        nonlocal note_buf
+        t = body.strip()
+        if t:
+            add_note(f"{note_who}: {t}" if note_who else t)
+        note_buf = None
+
+    def new_item(item: Item) -> None:
+        nonlocal cur, in_items
         order.items.append(item)
+        priced[id(item)] = []
         cur = item
+        in_items = True
 
     for line in lines:
+        if note_buf is not None:
+            note_buf.append(line)
+            if line[-1] in CLOSE_QUOTES:
+                finish_dash_note(" ".join(note_buf)[:-1])
+            continue
+
         if order.code and _low(line) == order.code.lower():
             continue
 
@@ -144,10 +174,7 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
             expect = None
             if not _is_ignored(line) and not _is_stop(line):
                 if target == "note":
-                    if cur and not done:
-                        cur.note = (cur.note + "; " + line).strip("; ")
-                    else:
-                        order.note = (order.note + "; " + line).strip("; ")
+                    add_note(line)
                 else:
                     order.customer = order.customer or line
                 continue
@@ -157,10 +184,18 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
             val = m.group(1).strip()
             if not val:
                 expect = "note"
-            elif cur and not done:
-                cur.note = (cur.note + "; " + val).strip("; ")
             else:
-                order.note = (order.note + "; " + val).strip("; ")
+                add_note(val)
+            continue
+
+        m = RE_DASH_NOTE.match(line)
+        if m and not done:
+            note_who = m.group(1).strip()
+            body = m.group(2)
+            if body and body[-1] in CLOSE_QUOTES:
+                finish_dash_note(body[:-1])
+            else:
+                note_buf = [body]
             continue
 
         m = RE_CUSTOMER.match(line)
@@ -185,36 +220,50 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
             pending_qty = int(m.group(1))
             continue
 
+        # Dòng chỉ có giá: đánh dấu tuỳ chọn ngay trước nó là "có giá"
+        if RE_PRICE_ONLY.match(_low(line)):
+            flags = priced.get(id(cur)) if cur is not None else None
+            if flags:
+                flags[-1] = True
+            continue
+
         if _is_ignored(line):
             continue
 
         if pending_qty is not None:
             name, price = _strip_price(RE_BULLET.sub("", line))
-            push(Item(name=name, qty=pending_qty, price=price))
+            new_item(Item(name=name, qty=pending_qty, price=price))
             pending_qty = None
-            in_items = True
             continue
 
         m = RE_QTY_FIRST.match(line)
         if m:
             name, price = _strip_price(m.group(2))
             if name and not RE_PRICE_ONLY.match(name):
-                push(Item(name=name, qty=int(m.group(1)), price=price))
-                in_items = True
+                new_item(Item(name=name, qty=int(m.group(1)), price=price))
                 continue
 
         m = RE_NAME_QTY.match(line)
         if m and not RE_BULLET.match(line):
-            push(Item(name=m.group(1).strip(), qty=int(m.group(2))))
-            in_items = True
+            new_item(Item(name=m.group(1).strip(), qty=int(m.group(2))))
             continue
 
         if cur is not None:
-            opt, _ = _strip_price(RE_BULLET.sub("", line))
+            opt, price = _strip_price(RE_BULLET.sub("", line))
             if opt and not _is_ignored(opt):
                 cur.options.append(opt)
+                priced[id(cur)].append(bool(price))
 
-    # Bỏ món rỗng / trùng lặp do ảnh chụp chồng nhau
+    if note_buf is not None:
+        finish_dash_note(" ".join(note_buf))
+
+    # Grab VN: mỗi tuỳ chọn gồm "tên nhóm" (Size Cf, Độ Ngọt…) + "giá trị" + giá.
+    # Nếu món có tuỳ chọn kèm giá thì chỉ giữ các dòng giá trị (dòng ngay trước giá).
+    for item in order.items:
+        flags = priced.get(id(item), [])
+        if any(flags) and len(flags) == len(item.options):
+            item.options = [o for o, f in zip(item.options, flags) if f]
+
     order.items = [i for i in order.items if i.name]
     return order
 

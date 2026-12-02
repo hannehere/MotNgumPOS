@@ -76,3 +76,47 @@ def test_grab_short_order_number_suffixes():
         o = parse_order(f"{code}\n1x Trà sữa\nTổng", GRAB)
         assert o.code == code, code
     assert parse_order("GF-567X\n1x Trà sữa", GRAB).code == ""  # hậu tố lạ: không nhận
+
+
+# Đơn thật GF-303 từ GrabMerchant Việt Nam (ảnh chụp màn hình của quán)
+GRAB_VN_SPLIT = [
+    "GF-303",
+    "1x", "Cà phê kem dẻo Buôn Mê", "33.000",
+    "Như - 'ÍT ĐÁ'",
+    "Size Cf", "Size M 500ml", "6.000",
+    "Đá Hong", "Đá Chung", "0",
+    "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
+    "Trộn kem muối nha", "Trộn đều kem muối", "0",
+    "1x", "Bạc-Xỉu", "28.000",
+    "vợ hồ đông quan - 'sốp ghi hộ em lời nhắn “cày",
+    "một ngày hà an huy gần thêm một hàng” cho",
+    "em có động lực với'",
+    "Khách thêm trà đá chọn giúp sốp nha 🥰", "Trà đá", "0",
+    "Size Cf", "Size L 700ml", "9.000",
+    "Loại Sữa", "Sữa tươi", "0",
+    "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
+]
+GRAB_VN_MERGED = [
+    "GF-303",
+    "1x Cà phê kem dẻo Buôn Mê 33.000",
+    "Như - 'ÍT ĐÁ'",
+    "Size Cf", "Size M 500ml 6.000", "Đá Hong", "Đá Chung 0",
+    "Độ Ngọt", "Ngọt Xíu Xiu (50%) 0", "Trộn kem muối nha", "Trộn đều kem muối 0",
+    "1x Bạc-Xỉu 28.000",
+    "vợ hồ đông quan - 'sốp ghi hộ em lời nhắn “cày một ngày hà an huy gần thêm một hàng” cho em có động lực với'",
+    "Khách thêm trà đá chọn giúp sốp nha 🥰", "Trà đá 0",
+    "Size Cf", "Size L 700ml 9.000", "Loại Sữa", "Sữa tươi 0", "Độ Ngọt", "Ngọt Xíu Xiu (50%) 0",
+]
+
+
+def test_grab_vietnam_real_order():
+    for lines in (GRAB_VN_SPLIT, GRAB_VN_MERGED):
+        o = parse_order(lines, GRAB)
+        assert o.code == "GF-303"
+        assert [i.name for i in o.items] == ["Cà phê kem dẻo Buôn Mê", "Bạc-Xỉu"]
+        assert o.items[0].options == ["Size M 500ml", "Đá Chung", "Ngọt Xíu Xiu (50%)", "Trộn đều kem muối"]
+        assert o.items[0].note == "Như: ÍT ĐÁ"
+        assert o.items[1].options == ["Trà đá", "Size L 700ml", "Sữa tươi", "Ngọt Xíu Xiu (50%)"]
+        assert o.items[1].note == ("vợ hồ đông quan: sốp ghi hộ em lời nhắn “cày một ngày hà an huy "
+                                   "gần thêm một hàng” cho em có động lực với")
+        assert o.note == ""

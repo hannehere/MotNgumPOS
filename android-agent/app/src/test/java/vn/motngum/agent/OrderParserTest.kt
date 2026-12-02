@@ -97,4 +97,57 @@ class OrderParserTest {
         }
         assertEquals("", OrderParser.parse(listOf("GF-567X", "1x Trà sữa"), grab).code)
     }
+
+    /** Đơn thật GF-303 từ GrabMerchant Việt Nam (ảnh chụp màn hình của quán). */
+    private val grabVnSplit = listOf(
+        "GF-303",
+        "1x", "Cà phê kem dẻo Buôn Mê", "33.000",
+        "Như - 'ÍT ĐÁ'",
+        "Size Cf", "Size M 500ml", "6.000",
+        "Đá Hong", "Đá Chung", "0",
+        "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
+        "Trộn kem muối nha", "Trộn đều kem muối", "0",
+        "1x", "Bạc-Xỉu", "28.000",
+        "vợ hồ đông quan - 'sốp ghi hộ em lời nhắn “cày",
+        "một ngày hà an huy gần thêm một hàng” cho",
+        "em có động lực với'",
+        "Khách thêm trà đá chọn giúp sốp nha 🥰", "Trà đá", "0",
+        "Size Cf", "Size L 700ml", "9.000",
+        "Loại Sữa", "Sữa tươi", "0",
+        "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
+    )
+
+    private fun checkGrabVn(o: ParsedOrder) {
+        assertEquals("GF-303", o.code)
+        assertEquals(listOf("Cà phê kem dẻo Buôn Mê", "Bạc-Xỉu"), o.items.map { it.name })
+        assertEquals(2, o.cupCount)
+        assertEquals(listOf("Size M 500ml", "Đá Chung", "Ngọt Xíu Xiu (50%)", "Trộn đều kem muối"), o.items[0].options)
+        assertEquals("Như: ÍT ĐÁ", o.items[0].note)
+        assertEquals(listOf("Trà đá", "Size L 700ml", "Sữa tươi", "Ngọt Xíu Xiu (50%)"), o.items[1].options)
+        assertEquals(
+            "vợ hồ đông quan: sốp ghi hộ em lời nhắn “cày một ngày hà an huy gần thêm một hàng” cho em có động lực với",
+            o.items[1].note,
+        )
+        assertEquals("", o.note)
+    }
+
+    @Test
+    fun grabVietnamRealOrderSplitLines() = checkGrabVn(OrderParser.parse(grabVnSplit, grab))
+
+    @Test
+    fun grabVietnamRealOrderMergedLines() {
+        // Trường hợp Trợ năng gộp số lượng + tên + giá, giá trị + giá vào cùng một dòng
+        val merged = listOf(
+            "GF-303",
+            "1x Cà phê kem dẻo Buôn Mê 33.000",
+            "Như - 'ÍT ĐÁ'",
+            "Size Cf", "Size M 500ml 6.000", "Đá Hong", "Đá Chung 0",
+            "Độ Ngọt", "Ngọt Xíu Xiu (50%) 0", "Trộn kem muối nha", "Trộn đều kem muối 0",
+            "1x Bạc-Xỉu 28.000",
+            "vợ hồ đông quan - 'sốp ghi hộ em lời nhắn “cày một ngày hà an huy gần thêm một hàng” cho em có động lực với'",
+            "Khách thêm trà đá chọn giúp sốp nha 🥰", "Trà đá 0",
+            "Size Cf", "Size L 700ml 9.000", "Loại Sữa", "Sữa tươi 0", "Độ Ngọt", "Ngọt Xíu Xiu (50%) 0",
+        )
+        checkGrabVn(OrderParser.parse(merged, grab))
+    }
 }
