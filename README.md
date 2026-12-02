@@ -206,6 +206,9 @@ Dự án tự viết gọn cho đúng nhu cầu “nhận đơn → in tem ly”
 
 ## Lộ trình
 
+Danh sách việc cần làm chi tiết: [TODO.md](TODO.md).
+
+
 - [x] Tự chạy trên tablet, in thẳng ra máy in LAN (không cần máy tính)
 - [ ] In qua Bluetooth cho máy in không có cổng LAN
 - [ ] Menu + giá bán, báo cáo doanh thu theo ngày
