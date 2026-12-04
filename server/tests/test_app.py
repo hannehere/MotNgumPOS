@@ -26,8 +26,10 @@ def test_agent_screen_creates_then_updates(tmp_path):
     assert r["action"] == "created"
     r2 = c.post("/api/agent/screen", headers=h, json={"package": "com.grab.merchant", "lines": SCREEN_A.splitlines()}).json()
     assert r2["action"] == "updated" and r2["order_id"] == r["order_id"]
+    assert r2["created_at"] > 0
     r3 = c.post("/api/agent/screen", headers=h, json={"package": "com.grab.merchant", "lines": SCREEN_A.splitlines()}).json()
     assert r3["action"] == "unchanged"
+    assert r3["created_at"] == r2["created_at"]
     o = c.get(f"/api/orders/{r['order_id']}").json()
     assert o["cup_count"] == 3 and o["source"] == "grab"
 

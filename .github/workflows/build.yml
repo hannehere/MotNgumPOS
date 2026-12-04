@@ -31,8 +31,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       # Runner ubuntu-latest đã có sẵn Android SDK (ANDROID_HOME)
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease :grab-simulator:assembleRelease
       - uses: actions/upload-artifact@v5
         with:
           name: motngum-agent-apk
           path: android-agent/app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v5
+        with:
+          name: motngum-order-simulator-apk
+          path: android-agent/grab-simulator/build/outputs/apk/release/*.apk

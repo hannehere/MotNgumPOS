@@ -64,6 +64,8 @@ class OrdersActivity : Activity() {
         actions.addView(barButton("+ Tạo đơn") { newOrderDialog() })
         actions.addView(barButton("🖨 In thử") { testPrint() })
         actions.addView(barButton("↕ Căn khe tem") { calibrate() })
+        actions.addView(barButton("📊 Lưu trữ ngày") { archiveDialog() })
+        actions.addView(barButton("📥 Hàng chờ đọc") { queueDialog() })
         actions.addView(barButton("⚙ Cài đặt") { startActivity(Intent(this, MainActivity::class.java)) })
         bar.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(actions) })
         root.addView(bar)
@@ -100,10 +102,17 @@ class OrdersActivity : Activity() {
     private fun render() {
         val prefs = Prefs(this)
         val a11y = OrderReaderService.instance != null
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val todayCount = OrderStore.get(this).dailyArchive(1).firstOrNull { it.day == today }?.total ?: 0
+        val queueCounts = OrderStore.get(this).notificationCounts()
         status.text = buildString {
             append(if (a11y) "✅ Đang theo dõi đơn" else "❌ Chưa bật Trợ năng – vào Cài đặt")
             append("  ·  Máy in: ").append(prefs.printerHost.ifBlank { "chưa cài" })
             append("  ·  Tự in: ").append(if (prefs.autoPrint) "bật" else "tắt")
+            append("  ·  Hôm nay: ").append(todayCount).append(" đơn")
+            val waiting = (queueCounts["queued"] ?: 0) + (queueCounts["processing"] ?: 0)
+            if (waiting > 0) append("  ·  Chờ đọc: ").append(waiting)
+            if ((queueCounts["needs_review"] ?: 0) > 0) append("  ·  Cần kiểm tra: ").append(queueCounts["needs_review"])
             if (!prefs.standalone) append("  ·  (đang gửi về máy tính)")
         }
         val all = OrderStore.get(this).list()
@@ -173,6 +182,56 @@ class OrdersActivity : Activity() {
     private fun setStatus(o: StoredOrder, s: String) {
         OrderStore.get(this).setStatus(o.id, s)
         render()
+    }
+
+    private fun archiveDialog() {
+        val rows = OrderStore.get(this).dailyArchive(90)
+        val message = if (rows.isEmpty()) {
+            "Chưa có đơn nào được lưu."
+        } else {
+            rows.joinToString("\n") { row ->
+                val bySource = row.bySource.toSortedMap().entries.joinToString(" · ") { "${it.key}: ${it.value}" }
+                "${row.day}  —  ${row.total} đơn${if (bySource.isBlank()) "" else "\n    $bySource"}"
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Lưu trữ đơn nhận theo ngày")
+            .setMessage(message)
+            .setPositiveButton("Đóng", null)
+            .show()
+    }
+
+    private fun queueDialog() {
+        val store = OrderStore.get(this)
+        val waiting = store.pendingNotifications()
+        val review = store.reviewNotifications()
+        val lines = buildList {
+            if (waiting.isNotEmpty()) {
+                add("ĐANG CHỜ / ĐANG ĐỌC (${waiting.size})")
+                waiting.forEach { add("• ${it.packageName}: ${it.title} ${it.text}".trim()) }
+            }
+            if (review.isNotEmpty()) {
+                if (isNotEmpty()) add("")
+                add("CẦN KIỂM TRA (${review.size})")
+                review.forEach {
+                    add("• ${it.packageName}: ${it.title} ${it.text}".trim())
+                    if (it.error.isNotBlank()) add("  Lý do: ${it.error}")
+                    if (it.screenText.isNotBlank()) {
+                        add("  Đã giữ lại ${it.screenText.lineSequence().count()} dòng; có thể thử gửi/đọc lại.")
+                        add(it.screenText.take(1500))
+                    } else if (it.bigText.isNotBlank()) add("  ${it.bigText}")
+                }
+            }
+            if (isEmpty()) add("Không có thông báo nào đang chờ.")
+        }.joinToString("\n")
+
+        AlertDialog.Builder(this).setTitle("Hàng đợi đọc đơn")
+            .setMessage(lines)
+            .setPositiveButton("Thử lại mục có thể phục hồi") { _, _ ->
+                OrderNotificationListener.instance?.retryReviewNotifications()
+                list.postDelayed({ render() }, 500)
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun confirmCancel(o: StoredOrder) {

@@ -31,7 +31,9 @@ object OrderManager {
         val code = runCatching { Regex(prefs.codeRegex) }.getOrElse { Regex(Prefs.DEFAULT_CODE_REGEX) }
         val parsed = OrderParser.parse(lines, listOf(code))
         if (parsed.code.isEmpty() || parsed.items.isEmpty()) return null
-        val (order, action) = OrderStore.get(context).upsertParsed(sourceFor(pkg), parsed, lines.joinToString("\n"))
+        val store = OrderStore.get(context)
+        val (order, action) = store.upsertParsed(sourceFor(pkg), parsed, lines.joinToString("\n"))
+        store.archiveReceivedOrder(order.source, "local:${order.id}", order.createdAt)
         AgentLog.add("Đơn ${order.code}: $action – ${order.cupCount} ly")
         if (action != "unchanged") {
             notifyChanged()

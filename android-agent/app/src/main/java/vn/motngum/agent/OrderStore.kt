@@ -7,6 +7,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class StoredOrder(
     val id: Long,
@@ -26,9 +29,29 @@ data class StoredOrder(
     val cupCount: Int get() = items.sumOf { it.qty }
 }
 
+data class DailyArchive(
+    val day: String,
+    val total: Int,
+    val bySource: Map<String, Int>,
+)
+
+data class QueuedNotification(
+    val id: Long,
+    val identity: String,
+    val notificationKey: String,
+    val packageName: String,
+    val title: String,
+    val text: String,
+    val bigText: String,
+    val screenText: String,
+    val postedAt: Long,
+    val status: String,
+    val error: String,
+)
+
 /** Lưu đơn trong SQLite trên máy (không cần máy tính / internet). */
-class OrderStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "motngum.db", null, 1) {
+class OrderStore private constructor(private val appContext: Context) :
+    SQLiteOpenHelper(appContext, "motngum.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -42,9 +65,43 @@ class OrderStore private constructor(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_code ON orders(source, code, created_at)")
         db.execSQL("CREATE INDEX idx_status ON orders(status)")
+        createArchiveAndQueue(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            createArchiveAndQueue(db)
+            // Giữ lại thống kê cho các đơn còn nằm trong DB khi nâng cấp.
+            db.execSQL(
+                """INSERT OR IGNORE INTO received_orders(day, source, reference)
+                   SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch', 'localtime'),
+                          source, 'local:' || id
+                   FROM orders WHERE source!='manual'"""
+            )
+        }
+        if (oldVersion >= 2 && oldVersion < 3) {
+            db.execSQL("ALTER TABLE notification_queue ADD COLUMN screen_text TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    private fun createArchiveAndQueue(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS received_orders (
+                day TEXT NOT NULL, source TEXT NOT NULL, reference TEXT NOT NULL,
+                PRIMARY KEY(source, reference))"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_received_day ON received_orders(day)")
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS notification_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, identity TEXT NOT NULL UNIQUE,
+                notification_key TEXT NOT NULL, package_name TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
+                big_text TEXT NOT NULL DEFAULT '', screen_text TEXT NOT NULL DEFAULT '', posted_at INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued', error TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_notification_queue_status ON notification_queue(status, id)")
+    }
 
     @Synchronized
     fun get(id: Long): StoredOrder? = readableDatabase
@@ -135,10 +192,186 @@ class OrderStore private constructor(context: Context) :
         writableDatabase.delete("orders", "created_at<?", arrayOf((System.currentTimeMillis() - days * 86_400_000L).toString()))
     }
 
+    /** A stable source/order reference makes repeated screen reads idempotent. */
+    @Synchronized
+    fun archiveReceivedOrder(source: String, reference: String, receivedAt: Long = System.currentTimeMillis()): Boolean {
+        if (source == "manual" || reference.isBlank()) return false
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(receivedAt))
+        val id = writableDatabase.insertWithOnConflict(
+            "received_orders",
+            null,
+            ContentValues().apply { put("day", day); put("source", source); put("reference", reference) },
+            SQLiteDatabase.CONFLICT_IGNORE,
+        )
+        return id != -1L
+    }
+
+    @Synchronized
+    fun dailyArchive(limit: Int = 90): List<DailyArchive> {
+        val grouped = linkedMapOf<String, MutableMap<String, Int>>()
+        readableDatabase.rawQuery(
+            """SELECT day, source, COUNT(*) AS order_count FROM received_orders
+               WHERE day IN (
+                   SELECT day FROM received_orders GROUP BY day ORDER BY day DESC LIMIT ?
+               )
+               GROUP BY day, source ORDER BY day DESC, source""",
+            arrayOf(limit.coerceIn(1, 3650).toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val day = c.getString(0)
+                grouped.getOrPut(day) { linkedMapOf() }[c.getString(1)] = c.getInt(2)
+            }
+        }
+        return grouped.map { (day, sources) -> DailyArchive(day, sources.values.sum(), sources) }
+    }
+
+    @Synchronized
+    fun enqueueNotification(
+        identity: String,
+        notificationKey: String,
+        packageName: String,
+        title: String,
+        text: String,
+        bigText: String,
+        postedAt: Long,
+        screenText: String = "",
+    ): Long {
+        val now = System.currentTimeMillis()
+        writableDatabase.insertWithOnConflict(
+            "notification_queue",
+            null,
+            ContentValues().apply {
+                put("identity", identity); put("notification_key", notificationKey)
+                put("package_name", packageName); put("title", title.take(1000))
+                put("text", text.take(4000)); put("big_text", bigText.take(4000))
+                put("screen_text", screenText.take(100_000))
+                put("posted_at", postedAt); put("status", "queued")
+                put("created_at", now); put("updated_at", now)
+            },
+            SQLiteDatabase.CONFLICT_IGNORE,
+        )
+        return readableDatabase.rawQuery(
+            "SELECT id FROM notification_queue WHERE identity=?",
+            arrayOf(identity),
+        ).use { if (it.moveToFirst()) it.getLong(0) else error("Không lưu được thông báo vào hàng đợi") }
+    }
+
+    @Synchronized
+    fun pendingNotifications(): List<QueuedNotification> = readableDatabase.rawQuery(
+        "SELECT * FROM notification_queue WHERE status IN ('queued','processing') ORDER BY id",
+        null,
+    ).use { c -> buildList { while (c.moveToNext()) add(notificationRow(c)) } }
+
+    @Synchronized
+    fun reviewNotifications(): List<QueuedNotification> = readableDatabase.rawQuery(
+        "SELECT * FROM notification_queue WHERE status='needs_review' ORDER BY id DESC LIMIT 50",
+        null,
+    ).use { c -> buildList { while (c.moveToNext()) add(notificationRow(c)) } }
+
+    @Synchronized
+    fun notification(id: Long): QueuedNotification? = readableDatabase.rawQuery(
+        "SELECT * FROM notification_queue WHERE id=?",
+        arrayOf(id.toString()),
+    ).use { if (it.moveToFirst()) notificationRow(it) else null }
+
+    @Synchronized
+    fun markNotificationStatus(id: Long, status: String, error: String = "") {
+        require(status in setOf("queued", "processing", "done", "needs_review"))
+        writableDatabase.update(
+            "notification_queue",
+            ContentValues().apply {
+                put("status", status); put("error", error.take(1000)); put("updated_at", System.currentTimeMillis())
+                if (status == "done") {
+                    put("title", ""); put("text", ""); put("big_text", ""); put("screen_text", ""); put("error", "")
+                }
+            },
+            "id=?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    @Synchronized
+    fun saveQueuedScreen(id: Long, lines: List<String>) {
+        writableDatabase.update(
+            "notification_queue",
+            ContentValues().apply {
+                put("screen_text", lines.joinToString("\n").take(100_000))
+                put("updated_at", System.currentTimeMillis())
+            },
+            "id=?",
+            arrayOf(id.toString()),
+        )
+    }
+
+    @Synchronized
+    fun recoverInterruptedNotifications() {
+        writableDatabase.execSQL(
+            "UPDATE notification_queue SET status='queued', updated_at=? WHERE status='processing'",
+            arrayOf(System.currentTimeMillis()),
+        )
+    }
+
+    @Synchronized
+    fun markUnavailableNotificationsForReview(activeNotifications: Set<String>, protectedIds: Set<Long> = emptySet()) {
+        val pending = readableDatabase.rawQuery(
+            "SELECT * FROM notification_queue WHERE status='queued' AND screen_text='' ORDER BY id",
+            null,
+        ).use { c -> buildList { while (c.moveToNext()) add(notificationRow(c)) } }
+        for (item in pending) {
+            val activeRef = "${item.notificationKey}|${item.postedAt}"
+            if (item.id !in protectedIds && activeRef !in activeNotifications) {
+                markNotificationStatus(item.id, "needs_review", "Thông báo không còn hoạt động; cần kiểm tra thủ công")
+            }
+        }
+    }
+
+    @Synchronized
+    fun notificationCounts(): Map<String, Int> = readableDatabase.rawQuery(
+        "SELECT status, COUNT(*) FROM notification_queue WHERE status IN ('queued','processing','needs_review') GROUP BY status",
+        null,
+    ).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), c.getInt(1)) }
+    }
+
+    @Synchronized
+    fun retryNotification(id: Long) {
+        writableDatabase.update(
+            "notification_queue",
+            ContentValues().apply {
+                put("status", "queued"); put("error", ""); put("updated_at", System.currentTimeMillis())
+            },
+            "id=? AND status='needs_review'",
+            arrayOf(id.toString()),
+        )
+    }
+
+    @Synchronized
+    fun pruneCompletedNotifications(days: Int = 7) {
+        writableDatabase.delete(
+            "notification_queue",
+            "status='done' AND updated_at<?",
+            arrayOf((System.currentTimeMillis() - days.coerceAtLeast(1) * 86_400_000L).toString()),
+        )
+    }
+
     private fun update(id: Long, cv: ContentValues, touch: Boolean = true) {
         if (touch) cv.put("updated_at", System.currentTimeMillis())
         writableDatabase.update("orders", cv, "id=?", arrayOf(id.toString()))
     }
+
+    private fun notificationRow(c: Cursor) = QueuedNotification(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        identity = c.getString(c.getColumnIndexOrThrow("identity")),
+        notificationKey = c.getString(c.getColumnIndexOrThrow("notification_key")),
+        packageName = c.getString(c.getColumnIndexOrThrow("package_name")),
+        title = c.getString(c.getColumnIndexOrThrow("title")),
+        text = c.getString(c.getColumnIndexOrThrow("text")),
+        bigText = c.getString(c.getColumnIndexOrThrow("big_text")),
+        screenText = c.getString(c.getColumnIndexOrThrow("screen_text")),
+        postedAt = c.getLong(c.getColumnIndexOrThrow("posted_at")),
+        status = c.getString(c.getColumnIndexOrThrow("status")),
+        error = c.getString(c.getColumnIndexOrThrow("error")),
+    )
 
     private fun row(c: Cursor): StoredOrder {
         fun s(n: String) = c.getString(c.getColumnIndexOrThrow(n)) ?: ""
@@ -154,7 +387,25 @@ class OrderStore private constructor(context: Context) :
     companion object {
         @Volatile
         private var inst: OrderStore? = null
-        fun get(context: Context): OrderStore = inst ?: synchronized(this) { inst ?: OrderStore(context).also { inst = it } }
+        @Volatile
+        private var owner: Context? = null
+
+        fun get(context: Context): OrderStore {
+            val app = context.applicationContext
+            inst?.let { if (owner === app) return it }
+            return synchronized(this) {
+                val current = inst
+                if (current != null && owner === app) {
+                    current
+                } else {
+                    runCatching { current?.close() }
+                    OrderStore(app).also {
+                        inst = it
+                        owner = app
+                    }
+                }
+            }
+        }
 
         fun itemsToJson(items: List<Item>): String = JSONArray().apply {
             items.forEach {

@@ -60,9 +60,12 @@ hoặc muốn xem đơn trên màn hình lớn.
    - **Lưu**.
 4. Về màn hình chính → **↕ Căn khe tem** (máy in tự dò khe giữa các tem) → **🖨 In thử**.
 5. Xong. Khi có đơn Grab, app tự mở đơn, đọc món và in tem. Màn hình chính của app có 3 tab
-   *Mới / Đã in – đang pha / Xong*, nút **In lại**, **Xem tem** (bấm 1 tem để in riêng tem đó),
-   **Tạo đơn** tại quầy, **📷 Ảnh** chụp đơn, **📄 Chữ gốc** (chữ đọc từ màn hình Grab — copy gửi
-   người chỉnh parser nếu tách món sai). Đơn cũ hơn 30 ngày và ảnh cũ hơn 3 ngày được tự xoá.
+    *Mới / Đã in – đang pha / Xong*, nút **In lại**, **Xem tem** (bấm 1 tem để in riêng tem đó),
+    **Tạo đơn** tại quầy, **📷 Ảnh** chụp đơn, **📄 Chữ gốc** (chữ đọc từ màn hình Grab — copy gửi
+    người chỉnh parser nếu tách món sai). Đơn cũ hơn 30 ngày và ảnh cũ hơn 3 ngày được tự xoá.
+   Màn hình chính cũng có **Lưu trữ ngày** (đếm đơn đã đọc được theo ngày/nguồn) và **Hàng chờ đọc**.
+   Khi nhiều thông báo đến cùng lúc, app xếp hàng FIFO và đọc từng đơn; thông báo không còn mở lại
+   được sẽ hiện ở mục **Cần kiểm tra**, không bị âm thầm bỏ qua.
 
 ## Chế độ B: có máy tính ở quầy
 
@@ -152,6 +155,24 @@ tự dò khe giữa các tem (nếu không, tem sẽ in lệch/lấn sang tem sa
 
 Trong app Android, thêm package của app đó vào ô *“App bán hàng cần theo dõi”* và sửa *“Mẫu mã đơn”*.
 Trên server thêm một mục trong `config.json → sources` (tên nguồn, nhãn in trên tem, regex mã đơn).
+
+### Test toàn bộ luồng bằng app mô phỏng
+
+`android-agent/grab-simulator/` là app test riêng, không kết nối hoặc gửi đơn tới GrabMerchant.
+Build và cài cả MotNgum Agent lẫn simulator:
+
+```bash
+cd android-agent
+./gradlew :app:assembleDebug :grab-simulator:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r grab-simulator/build/outputs/apk/debug/grab-simulator-debug.apk
+```
+
+Trong MotNgum → **Cài đặt**, thêm `vn.motngum.grabsimulator` vào **App bán hàng cần theo dõi**,
+giữ bật tự mở đơn/cuộn, rồi cấp quyền thông báo cho simulator và quyền thông báo + Trợ năng cho MotNgum.
+Trong **MotNgum Order Simulator**, thử **Gửi 1 đơn mẫu**, **Gửi 3 đơn liên tiếp** (hàng đợi FIFO)
+và **Gửi đơn dài** (cuộn Accessibility). Kiểm tra đơn/tem, số đơn trong **Lưu trữ ngày** và mục
+**Hàng chờ đọc**. Các đơn này chỉ là dữ liệu giả lập; không tạo giao dịch thật.
 
 ## Chỉnh parser khi Grab đổi giao diện
 

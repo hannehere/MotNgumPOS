@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MotNgumAgent"
-include(":app")
+include(":app", ":grab-simulator")

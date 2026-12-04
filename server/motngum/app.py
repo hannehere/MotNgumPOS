@@ -285,7 +285,8 @@ def create_app(cfg: dict[str, Any] | None = None) -> FastAPI:
         db.log("screen", body.package, {"lines": body.lines, "action": res["action"]},
                res.get("order", {}).get("id") if res.get("order") else None)
         return {"ok": True, "action": res["action"], "parsed": res["parsed"],
-                "order_id": res["order"]["id"] if res.get("order") else None}
+                "order_id": res["order"]["id"] if res.get("order") else None,
+                "created_at": res["order"]["created_at"] if res.get("order") else None}
 
     @app.post("/api/agent/screenshot", dependencies=[Depends(require_key)])
     def agent_screenshot(body: ScreenshotIn) -> dict:

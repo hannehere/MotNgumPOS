@@ -27,21 +27,44 @@ import java.util.concurrent.Executors
  */
 class OrderReaderService : AccessibilityService() {
 
+    private data class ReadTask(
+        val queueId: Long,
+        val packageName: String,
+        val notificationKey: String,
+        val contentIntent: PendingIntent?,
+        val notificationText: String,
+        val capturedScreen: List<String>? = null,
+    )
+
     private val handler = Handler(Looper.getMainLooper())
     private val bg = Executors.newSingleThreadExecutor()
+    private val readQueue = ArrayDeque<ReadTask>()
+    private val enqueuedQueueIds = mutableSetOf<Long>()
     private lateinit var prefs: Prefs
     private lateinit var client: ServerClient
 
-    // Trạng thái phiên đọc đơn hiện tại
+    // Chỉ đọc một đơn tại một thời điểm để dữ liệu cuộn không bị trộn giữa các đơn.
+    private var currentTask: ReadTask? = null
     private var currentCode: String? = null
+    private var expectedCode: String? = null
     private var merged: List<String> = emptyList()
     private var lastSentHash = 0
     private var scrolls = 0
+    private var pendingIngests = 0
+    private var lastIngestSucceeded = false
+    private var finishedScrolling = false
+    private var scrollLimitReached = false
     private val screenshotted = LinkedHashSet<String>()
     private var expectOrderUntil = 0L
     private var lastScreenshotAt = 0L
 
     private val captureRunnable = Runnable { capture() }
+    private val readTimeoutRunnable = Runnable {
+        finishCurrentRead(
+            complete = lastIngestSucceeded && finishedScrolling && !scrollLimitReached,
+            error = "Hết thời gian đọc đơn; cần kiểm tra thủ công",
+        )
+    }
 
     override fun onServiceConnected() {
         instance = this
@@ -50,6 +73,7 @@ class OrderReaderService : AccessibilityService() {
         applyPackages()
         OrderManager.scheduleAutoPrint(this) // in các đơn còn sót (nếu app vừa khởi động lại)
         AgentLog.add("Đã bật Trợ năng – theo dõi: ${prefs.packages.joinToString()}")
+        OrderNotificationListener.instance?.resumePending(markUnavailable = true)
     }
 
     /** Cập nhật danh sách app theo dõi khi người dùng đổi cài đặt. */
@@ -70,43 +94,162 @@ class OrderReaderService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        handler.removeCallbacks(captureRunnable)
+        handler.removeCallbacks(readTimeoutRunnable)
+        val store = OrderStore.get(this)
+        currentTask?.let { store.markNotificationStatus(it.queueId, "queued") }
+        readQueue.forEach { store.markNotificationStatus(it.queueId, "queued") }
+        currentTask = null
+        readQueue.clear()
+        enqueuedQueueIds.clear()
         if (instance === this) instance = null
+        OrderNotificationListener.instance?.resumePending(markUnavailable = true)
         super.onDestroy()
     }
 
     // ------------------------------------------------------------ mở đơn ---
-    /** Gọi từ NotificationListener khi có thông báo đơn mới. */
-    fun openOrder(pkg: String, contentIntent: PendingIntent?) {
+    /** Gọi từ NotificationListener. Các đơn được xử lý tuần tự theo thứ tự nhận. */
+    fun enqueueOrder(
+        queueId: Long,
+        pkg: String,
+        notificationKey: String,
+        contentIntent: PendingIntent?,
+        notificationText: String,
+    ) {
         handler.post {
-            wakeScreen()
-            expectOrderUntil = System.currentTimeMillis() + 60_000
-            var opened = false
-            if (contentIntent != null) {
-                opened = runCatching {
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        val opts = ActivityOptions.makeBasic()
-                            .setPendingIntentBackgroundActivityStartMode(
-                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                            ).toBundle()
-                        contentIntent.send(this, 0, null, null, null, null, opts)
-                    } else {
-                        contentIntent.send()
+            if (currentTask?.queueId == queueId || !enqueuedQueueIds.add(queueId)) return@post
+            readQueue.addLast(ReadTask(queueId, pkg, notificationKey, contentIntent, notificationText))
+            AgentLog.add("Đơn đã xếp hàng #$queueId (còn ${readQueue.size + if (currentTask != null) 1 else 0})")
+            startNextRead()
+        }
+    }
+
+    /** Phát lại chữ đã chụp nhưng chưa được lưu ở server/local DB trước khi app bị tắt. */
+    fun enqueueCapturedScreen(queueId: Long, pkg: String, screenText: String) {
+        handler.post {
+            if (currentTask?.queueId == queueId || !enqueuedQueueIds.add(queueId)) return@post
+            readQueue.addLast(
+                ReadTask(queueId, pkg, "", null, "", screenText.lineSequence().toList()),
+            )
+            AgentLog.add("Khôi phục dữ liệu đã đọc của đơn #$queueId")
+            startNextRead()
+        }
+    }
+
+    fun queuedReadIds(): Set<Long> {
+        val ids = readQueue.map { it.queueId }.toMutableSet()
+        currentTask?.let { ids.add(it.queueId) }
+        return ids
+    }
+
+    private fun startNextRead() {
+        if (currentTask != null || readQueue.isEmpty()) return
+        val task = readQueue.removeFirst()
+        currentTask = task
+        OrderStore.get(this).markNotificationStatus(task.queueId, "processing")
+        currentCode = null
+        expectedCode = runCatching { Regex(prefs.codeRegex).find(task.notificationText)?.value?.uppercase() }.getOrNull()
+        merged = emptyList()
+        lastSentHash = 0
+        scrolls = 0
+        pendingIngests = 0
+        lastIngestSucceeded = false
+        finishedScrolling = false
+        scrollLimitReached = false
+        screenshotted.clear()
+        expectOrderUntil = System.currentTimeMillis() + READ_TIMEOUT_MS
+        handler.removeCallbacks(readTimeoutRunnable)
+        handler.postDelayed(readTimeoutRunnable, READ_TIMEOUT_MS)
+
+        val savedScreen = task.capturedScreen
+        if (savedScreen != null) {
+            pendingIngests = 1
+            finishedScrolling = true
+            sendScreen(task.packageName, savedScreen) { accepted ->
+                handler.post {
+                    if (currentTask?.queueId == task.queueId) {
+                        pendingIngests = 0
+                        lastIngestSucceeded = accepted
+                        finishCurrentRead(
+                            complete = accepted,
+                            error = if (accepted) "" else "Chưa lưu được dữ liệu đã đọc; dữ liệu vẫn còn trong hàng đợi",
+                        )
                     }
-                    true
-                }.getOrElse {
-                    AgentLog.add("Không mở được thông báo: ${it.message}")
-                    false
                 }
             }
-            if (!opened) {
-                packageManager.getLaunchIntentForPackage(pkg)?.let {
-                    it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { startActivity(it) }
-                    opened = true
+            return
+        }
+
+        wakeScreen()
+        var opened = false
+        var openedFromNotification = false
+        if (task.contentIntent != null) {
+            opened = runCatching {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    val opts = ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        ).toBundle()
+                    task.contentIntent.send(this, 0, null, null, null, null, opts)
+                } else {
+                    task.contentIntent.send()
                 }
+                true
+            }.getOrElse {
+                AgentLog.add("Không mở được thông báo: ${it.message}")
+                false
             }
-            AgentLog.add(if (opened) "Đã mở app $pkg để đọc đơn" else "Không mở được app $pkg")
-            handler.postDelayed(captureRunnable, 2500)
+            openedFromNotification = opened
+        }
+        if (!opened) {
+            packageManager.getLaunchIntentForPackage(task.packageName)?.let {
+                it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                opened = runCatching { startActivity(it); true }.getOrDefault(false)
+            }
+        }
+        AgentLog.add(if (opened) "Đang đọc đơn từ ${task.packageName}" else "Không mở được app ${task.packageName}")
+        if (!opened || (!openedFromNotification && expectedCode == null)) {
+            finishCurrentRead(
+                complete = false,
+                error = "Không có liên kết thông báo hoặc mã đơn để xác nhận màn hình",
+            )
+            return
+        }
+        handler.postDelayed(captureRunnable, 2500)
+    }
+
+    private fun finishCurrentRead(complete: Boolean, error: String = "") {
+        val task = currentTask ?: return
+        handler.removeCallbacks(captureRunnable)
+        handler.removeCallbacks(readTimeoutRunnable)
+        val status = if (complete) "done" else "needs_review"
+        OrderStore.get(this).markNotificationStatus(
+            task.queueId,
+            status,
+            if (complete) "" else error.ifBlank { "Không đọc được đủ mã đơn và món" },
+        )
+        AgentLog.add(
+            if (complete) "Đã đọc xong thông báo #${task.queueId}"
+            else "Thông báo #${task.queueId} cần kiểm tra: ${error.ifBlank { "không đọc đủ đơn" }}"
+        )
+        currentTask = null
+        enqueuedQueueIds.remove(task.queueId)
+        currentCode = null
+        expectedCode = null
+        merged = emptyList()
+        handler.postDelayed({ startNextRead() }, NEXT_READ_DELAY_MS)
+    }
+
+    private fun finishIfReady() {
+        if (finishedScrolling && pendingIngests == 0) {
+            finishCurrentRead(
+                complete = lastIngestSucceeded && !scrollLimitReached,
+                error = when {
+                    scrollLimitReached -> "Đơn vượt quá giới hạn cuộn; cần kiểm tra thủ công"
+                    lastIngestSucceeded -> ""
+                    else -> "Không nhận diện được mã đơn hoặc món"
+                },
+            )
         }
     }
 
@@ -123,14 +266,27 @@ class OrderReaderService : AccessibilityService() {
 
     // ----------------------------------------------------------- đọc chữ ---
     private fun capture() {
-        val root = findRoot() ?: return
+        val task = currentTask ?: return
+        val root = findRoot()
+        if (root == null) {
+            if (System.currentTimeMillis() < expectOrderUntil) handler.postDelayed(captureRunnable, 1000)
+            return
+        }
         val pkg = root.packageName?.toString() ?: return
+        if (pkg != task.packageName) {
+            if (System.currentTimeMillis() < expectOrderUntil) handler.postDelayed(captureRunnable, 1000)
+            return
+        }
         val lines = ArrayList<String>()
         collect(root, lines, 0)
         val clean = dedupeAdjacent(lines)
 
         val codeRegex = runCatching { Regex(prefs.codeRegex) }.getOrNull()
         val code = codeRegex?.find(clean.joinToString("\n"))?.value
+        if (code != null && expectedCode != null && !code.equals(expectedCode, ignoreCase = true)) {
+            if (System.currentTimeMillis() < expectOrderUntil) handler.postDelayed(captureRunnable, 1000)
+            return
+        }
 
         if (code == null) {
             if (prefs.debugSendAll && clean.isNotEmpty()) sendScreen(pkg, clean)
@@ -138,6 +294,7 @@ class OrderReaderService : AccessibilityService() {
             if (clean.size < 3 && System.currentTimeMillis() < expectOrderUntil) {
                 takeScreenshotAndUpload(pkg, clean, "nocode-${System.currentTimeMillis() / 10_000}")
             }
+            if (System.currentTimeMillis() < expectOrderUntil) handler.postDelayed(captureRunnable, 1000)
             return
         }
 
@@ -152,7 +309,17 @@ class OrderReaderService : AccessibilityService() {
         val h = merged.hashCode()
         if (h != lastSentHash) {
             lastSentHash = h
-            sendScreen(pkg, merged)
+            OrderStore.get(this).saveQueuedScreen(task.queueId, merged)
+            pendingIngests++
+            sendScreen(pkg, merged) { accepted ->
+                handler.post {
+                    if (currentTask?.queueId == task.queueId) {
+                        pendingIngests = (pendingIngests - 1).coerceAtLeast(0)
+                        lastIngestSucceeded = accepted
+                        finishIfReady()
+                    }
+                }
+            }
         }
         if (prefs.uploadScreenshots && code !in screenshotted) {
             screenshotted.add(code)
@@ -161,14 +328,25 @@ class OrderReaderService : AccessibilityService() {
         }
 
         // Cuộn xuống để đọc hết món (danh sách dài)
-        if (prefs.autoScroll && scrolls < MAX_SCROLLS) {
-            val scrollable = findScrollable(root)
-            if (scrollable != null && scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
-                scrolls++
-                // sự kiện TYPE_VIEW_SCROLLED sẽ gọi lại capture()
+        if (prefs.autoScroll) {
+            if (scrolls >= MAX_SCROLLS) {
+                scrollLimitReached = true
+                finishedScrolling = true
+                finishIfReady()
             } else {
-                scrolls = MAX_SCROLLS
+                val scrollable = findScrollable(root)
+                if (scrollable != null && scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+                    scrolls++
+                    // Không phụ thuộc việc app bán hàng có phát sự kiện scroll hay không.
+                    handler.postDelayed(captureRunnable, 1000)
+                } else {
+                    finishedScrolling = true
+                    finishIfReady()
+                }
             }
+        } else {
+            finishedScrolling = true
+            finishIfReady()
         }
     }
 
@@ -216,12 +394,13 @@ class OrderReaderService : AccessibilityService() {
         return best
     }
 
-    private fun sendScreen(pkg: String, lines: List<String>) {
+    private fun sendScreen(pkg: String, lines: List<String>, onStored: ((Boolean) -> Unit)? = null) {
         if (prefs.standalone) {
             val snapshot = lines.toList()
             bg.execute {
                 val id = OrderManager.ingestScreen(this, pkg, snapshot)
                 if (id == null && prefs.debugSendAll) AgentLog.add("Màn hình (${snapshot.size} dòng): ${snapshot.take(12).joinToString(" | ")}")
+                onStored?.invoke(id != null)
             }
             return
         }
@@ -231,7 +410,20 @@ class OrderReaderService : AccessibilityService() {
                 .put("package", pkg)
                 .put("lines", JSONArray(lines))
                 .put("captured_at", System.currentTimeMillis() / 1000.0),
-        )
+        ) { status, body ->
+            val response = runCatching { JSONObject(body) }.getOrNull()
+            val orderId = response?.optLong("order_id", -1L) ?: -1L
+            val action = response?.optString("action").orEmpty()
+            val accepted = status in 200..299 && orderId > 0 &&
+                action in setOf("created", "updated", "unchanged", "changed_after_print")
+            if (accepted) {
+                val createdAt = ((response?.optDouble("created_at", System.currentTimeMillis() / 1000.0)
+                    ?: System.currentTimeMillis() / 1000.0) * 1000).toLong()
+                val reference = "${prefs.serverUrl}|$orderId"
+                OrderStore.get(this).archiveReceivedOrder(OrderManager.sourceFor(pkg), reference, createdAt)
+            }
+            onStored?.invoke(accepted)
+        }
     }
 
     // ----------------------------------------------------- chụp màn hình ---
@@ -293,5 +485,7 @@ class OrderReaderService : AccessibilityService() {
         @Volatile
         var instance: OrderReaderService? = null
         private const val MAX_SCROLLS = 6
+        private const val READ_TIMEOUT_MS = 120_000L
+        private const val NEXT_READ_DELAY_MS = 500L
     }
 }
