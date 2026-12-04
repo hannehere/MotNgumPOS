@@ -34,6 +34,7 @@ class OrdersActivity : Activity() {
 
     private lateinit var list: LinearLayout
     private lateinit var status: TextView
+    private lateinit var labelButton: Button
     private val tabButtons = mutableMapOf<String, Button>()
     private var tab = "new"
     private val refresh: () -> Unit = { render() }
@@ -63,6 +64,8 @@ class OrdersActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(barButton("+ Tạo đơn") { newOrderDialog() })
         actions.addView(barButton("🖨 In thử") { testPrint() })
+        labelButton = barButton("") { chooseLabelSize() }
+        actions.addView(labelButton)
         actions.addView(barButton("↕ Căn khe tem") { calibrate() })
         actions.addView(barButton("📊 Lưu trữ ngày") { archiveDialog() })
         actions.addView(barButton("📥 Hàng chờ đọc") { queueDialog() })
@@ -105,6 +108,7 @@ class OrdersActivity : Activity() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val todayCount = OrderStore.get(this).dailyArchive(1).firstOrNull { it.day == today }?.total ?: 0
         val queueCounts = OrderStore.get(this).notificationCounts()
+        labelButton.text = "📏 Tem ${Prefs.labelName(prefs.labelSize)}"
         status.text = buildString {
             append(if (a11y) "✅ Đang theo dõi đơn" else "❌ Chưa bật Trợ năng – vào Cài đặt")
             append("  ·  Máy in: ").append(prefs.printerHost.ifBlank { "chưa cài" })
@@ -248,6 +252,30 @@ class OrdersActivity : Activity() {
         val p = Prefs(this)
         val data = Tspl.job(Labels.renderOrder(demo, p.labelSize, p.shopName).map(Labels::toMono), p.labelSize, p.printDensity)
         OrderManager.sendRaw(this, data) { err -> toast(err ?: "Đã gửi tem thử") }
+    }
+
+    /** Đổi cuộn tem: chọn khổ rồi căn khe ngay để tem không in lệch. */
+    private fun chooseLabelSize() {
+        val prefs = Prefs(this)
+        val presets = Prefs.LABEL_PRESETS
+        val names = presets.map { "${it.widthMm} × ${it.heightMm} mm" }.toTypedArray()
+        val current = presets.indexOf(prefs.labelSize)
+        AlertDialog.Builder(this).setTitle("Khổ giấy tem")
+            .setSingleChoiceItems(names, current) { dialog, which ->
+                dialog.dismiss()
+                val size = presets[which]
+                if (size == prefs.labelSize) return@setSingleChoiceItems
+                prefs.applyLabelSize(size)
+                render()
+                AlertDialog.Builder(this)
+                    .setMessage("Đã chuyển sang tem ${names[which]}.\nCăn khe tem ngay để máy in nhận đúng khổ mới?")
+                    .setPositiveButton("Căn khe tem") { _, _ -> calibrate() }
+                    .setNegativeButton("Để sau", null)
+                    .show()
+            }
+            .setNeutralButton("Khổ khác…") { _, _ -> startActivity(Intent(this, MainActivity::class.java)) }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun calibrate() {

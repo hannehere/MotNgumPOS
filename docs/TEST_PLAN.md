@@ -32,7 +32,7 @@ Ghi kết quả từng mục vào bảng ở cuối file: ✅ đạt / ❌ lỗi
 - [ ] Màn hình chính MotNgum hiện **✅ Đang theo dõi đơn**.
 
 ### A4. Cấu hình MotNgum (⚙ Cài đặt)
-- [ ] Bật **Tự chạy trên máy này**. Nhập IP máy in, cổng `9100`, khổ tem, tên quán.
+- [ ] Bật **Tự chạy trên máy này**. Nhập IP máy in, cổng `9100`, tên quán; chọn **Khổ giấy tem** đúng cuộn đang lắp (50 × 30 hoặc 40 × 30).
 - [ ] **App bán hàng cần theo dõi**: `com.grab.merchant, vn.motngum.grabsimulator`
 - [ ] Bật: Tự mở đơn, Tự cuộn, Tự in tem. Chờ trước khi in: `4` giây.
 - [ ] Bấm **Lưu**.
@@ -53,6 +53,9 @@ Ghi kết quả từng mục vào bảng ở cuối file: ✅ đạt / ❌ lỗi
 | B4 | In thử 5 lần liên tiếp | 5 tem đều thẳng hàng, không trôi dần |
 | B5 | Rút dây LAN máy in → **In thử** | Toast "Không in được: …" sau vài giây; app không treo |
 | B6 | Cắm lại LAN → **In thử** | In bình thường |
+| B7 | Thay cuộn tem **40×30** → màn hình chính bấm **📏 Tem 50×30** → chọn **40 × 30 mm** → **Căn khe tem** → **In thử** | Nút đổi thành *📏 Tem 40×30*; tem in vừa khổ 40 mm, chữ không bị cắt mép phải; tem sau không lệch |
+| B8 | Gửi 1 đơn mẫu (simulator) khi đang dùng tem 40×30 | 3 tem 40×30, đủ nội dung (tên dài tự xuống dòng / thu nhỏ) |
+| B9 | Thay lại cuộn **50×30**, chọn lại 50 × 30 mm → Căn khe → In thử | Tem in lại đúng khổ 50 mm |
 
 > Nếu B2–B4 lệch/mờ/ngược: ghi lại, chụp ảnh tem, báo để chỉnh độ đậm / chiều in / khổ tem.
 
@@ -234,6 +237,9 @@ Thiết bị: ______________________ · Android: ______ · Khổ tem: ______ · 
 | B4 | | |
 | B5 | | |
 | B6 | | |
+| B7 | | |
+| B8 | | |
+| B9 | | |
 | C1 | | |
 | C2 | | |
 | C3 | | |

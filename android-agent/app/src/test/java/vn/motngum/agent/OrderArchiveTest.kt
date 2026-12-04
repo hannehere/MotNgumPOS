@@ -97,4 +97,17 @@ class OrderArchiveTest {
         store.pruneCompletedNotifications(days = 7)
         assertEquals(null, store.notification(id))
     }
+
+    @Test
+    fun labelPresetsSwitchSize() {
+        val prefs = Prefs(RuntimeEnvironment.getApplication())
+        assertEquals(LabelSize(50, 30, 2), prefs.labelSize) // mặc định
+        assertEquals(LabelSize(50, 30, 2), prefs.labelPreset)
+        prefs.applyLabelSize(Prefs.LABEL_PRESETS[1])
+        assertEquals(LabelSize(40, 30, 2), prefs.labelSize)
+        assertEquals("40×30", Prefs.labelName(prefs.labelSize))
+        assertEquals(320, prefs.labelSize.widthPx) // 40 mm @203 dpi, chia hết cho 8 cho lệnh BITMAP
+        prefs.labelWidthMm = 45
+        assertEquals(null, prefs.labelPreset) // khổ tự nhập -> "Khác"
+    }
 }

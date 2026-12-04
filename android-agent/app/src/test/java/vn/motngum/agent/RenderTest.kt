@@ -107,6 +107,19 @@ class RenderTest {
             "Loại Sữa", "Sữa tươi", "0", "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
         )
         val order = OrderStore.get(ctx).get(OrderManager.ingestScreen(ctx, "com.grab.merchant", lines)!!)!!
-        Labels.renderOrder(order, LabelSize(50, 30, 2), "Một Ngụm").forEachIndexed { i, b -> save(b, "gf303-${i + 1}.png") }
+        for (size in Prefs.LABEL_PRESETS) {
+            val name = Prefs.labelName(size)
+            Labels.renderOrder(order, size, "Một Ngụm").forEachIndexed { i, b ->
+                assertEquals(size.widthPx, b.width)
+                assertEquals(size.heightPx, b.height)
+                save(b, "gf303-${name.replace("×", "x")}-${i + 1}.png")
+            }
+        }
+        // Tên món dài + mã đơn có hậu tố trên tem hẹp 40 mm
+        val long = OrderStore.get(ctx).get(OrderManager.ingestScreen(ctx, "com.grab.merchant", listOf(
+            "GF-1234T", "2x", "Sữa tươi trân châu đường đen kem cheese size lớn", "59.000",
+            "Size Cf", "Size L 700ml", "9.000", "Topping", "Thêm trân châu trắng", "5.000", "Thêm pudding trứng", "5.000",
+        ))!!)!!
+        Labels.renderOrder(long, LabelSize(40, 30, 2), "Một Ngụm").forEachIndexed { i, b -> save(b, "long-40x30-${i + 1}.png") }
     }
 }

@@ -56,7 +56,9 @@ hoặc muốn xem đơn trên màn hình lớn.
 3. Mở app → **⚙ Cài đặt**:
    - Bật **“Tự chạy trên máy này”** (mặc định đã bật).
    - Nhập **IP máy in**, cổng `9100`.
-   - Nhập **khổ tem** rộng × cao × khe (mm), ví dụ `50 × 30 × 2`, và tên quán.
+   - Chọn **khổ giấy tem**: `50 × 30 mm` hoặc `40 × 30 mm` (hoặc *Khác* để tự nhập rộng × cao × khe), và tên quán.
+     Khi thay cuộn tem khác khổ, bấm nút **📏 Tem 50×30 / 40×30** trên màn hình chính để đổi nhanh — app sẽ hỏi
+     căn khe tem luôn.
    - **Lưu**.
 4. Về màn hình chính → **↕ Căn khe tem** (máy in tự dò khe giữa các tem) → **🖨 In thử**.
 5. Xong. Khi có đơn Grab, app tự mở đơn, đọc món và in tem. Màn hình chính của app có 3 tab

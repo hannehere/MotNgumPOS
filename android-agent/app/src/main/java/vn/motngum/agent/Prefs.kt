@@ -95,7 +95,21 @@ class Prefs(context: Context) {
         get() = sp.getLong("printDelayMs", 4000)
         set(v) = sp.edit().putLong("printDelayMs", v).apply()
 
+    /** Khổ tem đang chọn có phải một khổ có sẵn không (để hiện đúng lựa chọn trên giao diện). */
+    val labelPreset: LabelSize? get() = LABEL_PRESETS.firstOrNull { it == labelSize }
+
+    fun applyLabelSize(size: LabelSize) {
+        labelWidthMm = size.widthMm
+        labelHeightMm = size.heightMm
+        labelGapMm = size.gapMm
+    }
+
     companion object {
+        /** Các khổ tem quán đang dùng (rộng × cao, khe 2 mm). */
+        val LABEL_PRESETS = listOf(LabelSize(50, 30, 2), LabelSize(40, 30, 2))
+
+        fun labelName(size: LabelSize) = "${size.widthMm}×${size.heightMm}"
+
         const val DEFAULT_PACKAGES = "com.grab.merchant"
         // Mã đơn ngắn Grab: GF-567, GM-789; hậu tố theo loại đơn (GrabMerchant Handbook):
         // T = tự đến lấy, F = đặt trước, M = Mix & Match, D = ăn tại chỗ (quét QR), MD = Mix & Match tại chỗ

@@ -9,6 +9,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
+import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -42,6 +43,21 @@ class MainActivity : Activity() {
         val labelW = findViewById<EditText>(R.id.labelW).apply { setText(prefs.labelWidthMm.toString()) }
         val labelH = findViewById<EditText>(R.id.labelH).apply { setText(prefs.labelHeightMm.toString()) }
         val labelGap = findViewById<EditText>(R.id.labelGap).apply { setText(prefs.labelGapMm.toString()) }
+        // Chọn nhanh khổ tem có sẵn: điền sẵn rộng/cao/khe; "Khác" để nhập tay.
+        val presetIds = mapOf(R.id.preset50x30 to Prefs.LABEL_PRESETS[0], R.id.preset40x30 to Prefs.LABEL_PRESETS[1])
+        val presetGroup = findViewById<RadioGroup>(R.id.labelPreset)
+        presetGroup.check(presetIds.entries.firstOrNull { it.value == prefs.labelPreset }?.key ?: R.id.presetCustom)
+        presetGroup.setOnCheckedChangeListener { _, id ->
+            val size = presetIds[id]
+            val editable = size == null
+            listOf(labelW, labelH, labelGap).forEach { it.isEnabled = editable }
+            if (size != null) {
+                labelW.setText(size.widthMm.toString())
+                labelH.setText(size.heightMm.toString())
+                labelGap.setText(size.gapMm.toString())
+            }
+        }
+        listOf(labelW, labelH, labelGap).forEach { it.isEnabled = prefs.labelPreset == null }
         val shopName = findViewById<EditText>(R.id.shopName).apply { setText(prefs.shopName) }
         val autoPrint = findViewById<Switch>(R.id.autoPrint).apply { isChecked = prefs.autoPrint }
 
