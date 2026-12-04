@@ -11,8 +11,7 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 ## P0 – Bắt buộc trước khi dùng bán hàng thật
 
 ### Thông tin cần chủ quán cung cấp
-- [ ] 👤 **Chuẩn bị máy Android** chạy GrabMerchant (video mẫu quay trên iPhone – iOS không cho đọc thông báo/màn hình
-      app khác). Kiểm tra GrabMerchant cho đăng nhập thêm 1 máy (tài khoản nhân viên/thu ngân)
+- [x] 👤 Máy quầy chạy GrabMerchant là Android
 - [x] 💻 Chọn nhanh khổ tem 50×30 / 40×30 trên app (nút 📏 ở màn hình chính + Cài đặt)
 - [ ] 👤 Xác nhận khổ tem đang mua — mặc định 50 × 30 × 2 mm (khổ phổ biến nhất cho tem ly trà sữa);
       nếu dùng khổ khác (40×25, 50×35, 37×30…) thì nhập lại trong Cài đặt

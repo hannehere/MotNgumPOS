@@ -19,10 +19,8 @@ Có 2 cách chạy:
 máy tính tách món, in tem và có trang quản lý đơn trên trình duyệt. Dùng khi máy in cắm USB vào máy tính,
 hoặc muốn xem đơn trên màn hình lớn.
 
-> 📱 **Bắt buộc dùng máy Android** (tablet hoặc điện thoại) để chạy GrabMerchant cùng MotNgum.
-> **iPhone/iPad không làm được**: iOS không cho app nào đọc thông báo hay màn hình của app khác.
-> Có thể giữ iPhone như hiện tại và đăng nhập GrabMerchant thêm trên một máy Android đặt ở quầy
-> (nên dùng tài khoản nhân viên/thu ngân của cửa hàng – kiểm tra quyền trong GrabMerchant).
+> 📱 GrabMerchant và MotNgum chạy trên **cùng một máy Android ở quầy** (tablet hoặc điện thoại).
+> App không chạy được trên iPhone/iPad vì iOS không cho đọc thông báo hay màn hình của app khác.
 
 ## Cách lấy thông tin đơn
 
