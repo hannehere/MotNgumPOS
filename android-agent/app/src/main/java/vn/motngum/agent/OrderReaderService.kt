@@ -53,15 +53,20 @@ class OrderReaderService : AccessibilityService() {
     private var pendingIngests = 0
     private var lastIngestSucceeded = false
     private var finishedScrolling = false
-    private var scrollLimitReached = false
     private val screenshotted = LinkedHashSet<String>()
+
+    // Đọc thụ động: khi hàng đợi trống mà màn hình chi tiết đơn đang mở (nhân viên tự mở đơn,
+    // Grab không bắn thông báo vì đang mở sẵn, hoặc tắt "Tự mở đơn") vẫn đọc và lưu đơn.
+    private var passiveCode: String? = null
+    private var passiveMerged: List<String> = emptyList()
+    private var passiveSentHash = 0
     private var expectOrderUntil = 0L
     private var lastScreenshotAt = 0L
 
     private val captureRunnable = Runnable { capture() }
     private val readTimeoutRunnable = Runnable {
         finishCurrentRead(
-            complete = lastIngestSucceeded && finishedScrolling && !scrollLimitReached,
+            complete = lastIngestSucceeded && finishedScrolling,
             error = "Hết thời gian đọc đơn; cần kiểm tra thủ công",
         )
     }
@@ -146,6 +151,7 @@ class OrderReaderService : AccessibilityService() {
         if (currentTask != null || readQueue.isEmpty()) return
         val task = readQueue.removeFirst()
         currentTask = task
+        resetPassive()
         OrderStore.get(this).markNotificationStatus(task.queueId, "processing")
         currentCode = null
         expectedCode = runCatching { Regex(prefs.codeRegex).find(task.notificationText)?.value?.uppercase() }.getOrNull()
@@ -155,7 +161,6 @@ class OrderReaderService : AccessibilityService() {
         pendingIngests = 0
         lastIngestSucceeded = false
         finishedScrolling = false
-        scrollLimitReached = false
         screenshotted.clear()
         expectOrderUntil = System.currentTimeMillis() + READ_TIMEOUT_MS
         handler.removeCallbacks(readTimeoutRunnable)
@@ -243,12 +248,10 @@ class OrderReaderService : AccessibilityService() {
     private fun finishIfReady() {
         if (finishedScrolling && pendingIngests == 0) {
             finishCurrentRead(
-                complete = lastIngestSucceeded && !scrollLimitReached,
-                error = when {
-                    scrollLimitReached -> "Đơn vượt quá giới hạn cuộn; cần kiểm tra thủ công"
-                    lastIngestSucceeded -> ""
-                    else -> "Không nhận diện được mã đơn hoặc món"
-                },
+                // Đơn dài vượt giới hạn cuộn vẫn tính là đã đọc nếu đã lưu được (chỉ ghi nhật ký),
+                // tránh báo "cần kiểm tra" giả cho các đơn đã in.
+                complete = lastIngestSucceeded,
+                error = if (lastIngestSucceeded) "" else "Không nhận diện được mã đơn hoặc món",
             )
         }
     }
@@ -266,7 +269,7 @@ class OrderReaderService : AccessibilityService() {
 
     // ----------------------------------------------------------- đọc chữ ---
     private fun capture() {
-        val task = currentTask ?: return
+        val task = currentTask ?: return passiveCapture()
         val root = findRoot()
         if (root == null) {
             if (System.currentTimeMillis() < expectOrderUntil) handler.postDelayed(captureRunnable, 1000)
@@ -283,7 +286,7 @@ class OrderReaderService : AccessibilityService() {
 
         val codeRegex = runCatching { Regex(prefs.codeRegex) }.getOrNull()
         val code = codeRegex?.find(clean.joinToString("\n"))?.value
-        if (code != null && expectedCode != null && !code.equals(expectedCode, ignoreCase = true)) {
+        if (code != null && expectedCode != null && !OrderCodes.sameOrder(code, expectedCode!!)) {
             if (System.currentTimeMillis() < expectOrderUntil) handler.postDelayed(captureRunnable, 1000)
             return
         }
@@ -330,8 +333,8 @@ class OrderReaderService : AccessibilityService() {
         // Cuộn xuống để đọc hết món (danh sách dài)
         if (prefs.autoScroll) {
             if (scrolls >= MAX_SCROLLS) {
-                scrollLimitReached = true
                 finishedScrolling = true
+                AgentLog.add("Đơn $code dài hơn $MAX_SCROLLS lần cuộn – kiểm tra tem có đủ món không")
                 finishIfReady()
             } else {
                 val scrollable = findScrollable(root)
@@ -348,6 +351,46 @@ class OrderReaderService : AccessibilityService() {
             finishedScrolling = true
             finishIfReady()
         }
+    }
+
+    /**
+     * Đọc khi không có đơn nào trong hàng đợi: không tự cuộn (nhân viên đang xem màn hình),
+     * chỉ đọc phần đang hiển thị; nhân viên tự cuộn thì sự kiện cuộn sẽ gọi lại hàm này.
+     * Việc lưu đơn đã chống trùng nên đọc lại cùng một đơn không in thêm tem.
+     */
+    private fun passiveCapture() {
+        val root = findRoot() ?: return
+        val pkg = root.packageName?.toString() ?: return
+        val lines = ArrayList<String>()
+        collect(root, lines, 0)
+        val clean = dedupeAdjacent(lines)
+        val code = runCatching { Regex(prefs.codeRegex) }.getOrNull()?.find(clean.joinToString("\n"))?.value
+        if (code == null) {
+            if (prefs.debugSendAll && clean.isNotEmpty()) sendScreen(pkg, clean)
+            return
+        }
+        if (code != passiveCode) {
+            passiveCode = code
+            passiveMerged = emptyList()
+            passiveSentHash = 0
+        }
+        passiveMerged = ScreenMerger.merge(passiveMerged, clean)
+        val h = passiveMerged.hashCode()
+        if (h == passiveSentHash) return
+        passiveSentHash = h
+        AgentLog.add("Đọc đơn $code đang mở trên màn hình")
+        sendScreen(pkg, passiveMerged)
+        if (prefs.uploadScreenshots && code !in screenshotted) {
+            screenshotted.add(code)
+            while (screenshotted.size > 50) screenshotted.remove(screenshotted.first())
+            takeScreenshotAndUpload(pkg, passiveMerged, code)
+        }
+    }
+
+    private fun resetPassive() {
+        passiveCode = null
+        passiveMerged = emptyList()
+        passiveSentHash = 0
     }
 
     private fun findRoot(): AccessibilityNodeInfo? {
@@ -484,7 +527,7 @@ class OrderReaderService : AccessibilityService() {
     companion object {
         @Volatile
         var instance: OrderReaderService? = null
-        private const val MAX_SCROLLS = 6
+        private const val MAX_SCROLLS = 10
         private const val READ_TIMEOUT_MS = 120_000L
         private const val NEXT_READ_DELAY_MS = 500L
     }

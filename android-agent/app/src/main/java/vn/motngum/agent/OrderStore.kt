@@ -345,11 +345,34 @@ class OrderStore private constructor(private val appContext: Context) :
         )
     }
 
+    /**
+     * Grab đổ chuông lặp bằng cách đăng lại cùng một thông báo (cùng key, khác thời điểm).
+     * Coi là trùng nếu cùng key đang chờ/đang đọc, hoặc cùng key + cùng nội dung vừa đọc xong
+     * trong [recentMs]. Thông báo cùng key nhưng nội dung khác (đơn khác) vẫn được xếp hàng.
+     */
+    @Synchronized
+    fun isRepeatNotification(packageName: String, notificationKey: String, contentDigest: String, recentMs: Long = 120_000): Boolean {
+        val since = System.currentTimeMillis() - recentMs
+        return readableDatabase.rawQuery(
+            "SELECT identity, status, updated_at FROM notification_queue WHERE package_name=? AND notification_key=?" +
+                " AND (status IN ('queued','processing') OR (status='done' AND updated_at>=?))",
+            arrayOf(packageName, notificationKey, since.toString()),
+        ).use { c ->
+            var repeat = false
+            while (c.moveToNext()) {
+                val sameContent = c.getString(0).endsWith("|$contentDigest")
+                if (c.getString(1) != "done" || sameContent) { repeat = true; break }
+            }
+            repeat
+        }
+    }
+
+    /** Dọn mục đã xong và mục "cần kiểm tra" cũ (chứa tên khách, nội dung đơn) sau [days] ngày. */
     @Synchronized
     fun pruneCompletedNotifications(days: Int = 7) {
         writableDatabase.delete(
             "notification_queue",
-            "status='done' AND updated_at<?",
+            "status IN ('done','needs_review') AND updated_at<?",
             arrayOf((System.currentTimeMillis() - days.coerceAtLeast(1) * 86_400_000L).toString()),
         )
     }

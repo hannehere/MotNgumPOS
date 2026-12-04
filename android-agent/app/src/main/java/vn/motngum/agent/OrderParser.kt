@@ -279,3 +279,15 @@ object OrderParser {
         return order
     }
 }
+
+/** So sánh mã đơn: `GF-567` và `GF-567T` (hậu tố loại đơn của Grab) là cùng một đơn. */
+object OrderCodes {
+    private val SUFFIX = Regex("^(.*?\\d+)[A-Z]*$")
+
+    fun base(code: String): String {
+        val c = code.trim().uppercase().replace(" ", "")
+        return SUFFIX.matchEntire(c)?.groupValues?.get(1) ?: c
+    }
+
+    fun sameOrder(a: String, b: String): Boolean = base(a) == base(b)
+}

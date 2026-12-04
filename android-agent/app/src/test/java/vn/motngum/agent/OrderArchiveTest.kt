@@ -65,4 +65,36 @@ class OrderArchiveTest {
         store.markNotificationStatus(first, "done")
         assertEquals("", store.notification(first)!!.screenText)
     }
+
+    @Test
+    fun repeatedRingOfSameNotificationIsDetected() {
+        val store = OrderStore.get(RuntimeEnvironment.getApplication())
+        val pkg = "com.grab.merchant"
+        // Chưa có gì trong hàng đợi -> không phải lặp
+        assertFalse(store.isRepeatNotification(pkg, "key-A", "d1"))
+        val id = store.enqueueNotification("$pkg|key-A|1000|d1", "key-A", pkg, "Đơn mới", "GF-1", "", 1000)
+        // Đang chờ đọc: mọi lần đăng lại cùng key đều là lặp
+        assertTrue(store.isRepeatNotification(pkg, "key-A", "d1"))
+        assertTrue(store.isRepeatNotification(pkg, "key-A", "d-other"))
+        // Key khác (đơn khác) -> không lặp
+        assertFalse(store.isRepeatNotification(pkg, "key-B", "d1"))
+        // Đọc xong: cùng nội dung trong 2 phút là lặp; nội dung khác (đơn mới cùng key) thì không
+        store.markNotificationStatus(id, "done")
+        assertTrue(store.isRepeatNotification(pkg, "key-A", "d1"))
+        assertFalse(store.isRepeatNotification(pkg, "key-A", "d2"))
+        // Hết cửa sổ thời gian -> không còn coi là lặp
+        assertFalse(store.isRepeatNotification(pkg, "key-A", "d1", recentMs = -1))
+    }
+
+    @Test
+    fun pruneRemovesOldReviewItems() {
+        val store = OrderStore.get(RuntimeEnvironment.getApplication())
+        val id = store.enqueueNotification("old-review", "key-R", "com.grab.merchant", "Đơn mới", "", "", 1000)
+        store.markNotificationStatus(id, "needs_review", "test")
+        store.pruneCompletedNotifications(days = 7)
+        assertEquals("needs_review", store.notification(id)!!.status) // còn mới -> giữ
+        store.writableDatabase.execSQL("UPDATE notification_queue SET updated_at=0 WHERE id=?", arrayOf(id))
+        store.pruneCompletedNotifications(days = 7)
+        assertEquals(null, store.notification(id))
+    }
 }

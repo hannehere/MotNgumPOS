@@ -150,4 +150,12 @@ class OrderParserTest {
         )
         checkGrabVn(OrderParser.parse(merged, grab))
     }
+
+    @Test
+    fun orderCodeSuffixIsSameOrder() {
+        assertEquals(true, OrderCodes.sameOrder("GF-567", "GF-567T"))
+        assertEquals(true, OrderCodes.sameOrder("gf-45md", "GF-45"))
+        assertEquals(false, OrderCodes.sameOrder("GF-567", "GF-568"))
+        assertEquals(false, OrderCodes.sameOrder("GF-567", "GM-567"))
+    }
 }

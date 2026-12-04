@@ -74,6 +74,32 @@ object OrderScenarios {
         return SimulatedOrder(code, "Đơn mới", code, lines)
     }
 
+    /**
+     * Bố cục giống màn hình GrabMerchant Việt Nam thật (đơn GF-303): tuỳ chọn gồm tên nhóm → giá trị → giá,
+     * ghi chú dạng `Tên - 'nội dung'`, có emoji.
+     */
+    fun grabVietnam(code: String): SimulatedOrder = SimulatedOrder(
+        code = code,
+        notificationTitle = "Đơn mới",
+        notificationText = code,
+        lines = listOf(
+            "Chi tiết đơn hàng", code,
+            "1x", "Cà phê kem dẻo Buôn Mê", "33.000",
+            "Như - 'ÍT ĐÁ'",
+            "Size Cf", "Size M 500ml", "6.000",
+            "Đá Hong", "Đá Chung", "0",
+            "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
+            "Trộn kem muối nha", "Trộn đều kem muối", "0",
+            "1x", "Bạc-Xỉu", "28.000",
+            "vợ hồ đông quan - 'sốp ghi hộ em lời nhắn “cày một ngày hà an huy gần thêm một hàng” cho em có động lực với'",
+            "Khách thêm trà đá chọn giúp sốp nha 🥰", "Trà đá", "0",
+            "Size Cf", "Size L 700ml", "9.000",
+            "Loại Sữa", "Sữa tươi", "0",
+            "Độ Ngọt", "Ngọt Xíu Xiu (50%)", "0",
+            "Tạm tính", "76.000", "Chấp nhận",
+        ),
+    )
+
     fun nextTestCode(): String = "GF-${System.currentTimeMillis().rem(900_000) + 100_000}"
 
     fun nextBurstStart(): Int = (System.currentTimeMillis().rem(90_000) + 10_000).toInt()

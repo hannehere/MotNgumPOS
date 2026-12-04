@@ -50,7 +50,8 @@ class OrderNotificationListener : NotificationListenerService() {
         if (!isOrder) return
 
         // Chỉ gộp cùng một notification event; không gộp hai đơn mới cùng tiêu đề/mã thông báo.
-        val identity = "$pkg|${sbn.key}|${sbn.postTime}|${digest(all)}"
+        val contentDigest = digest(all)
+        val identity = "$pkg|${sbn.key}|${sbn.postTime}|$contentDigest"
         val key = identity
         val now = System.currentTimeMillis()
         recent.entries.removeAll { now - it.value > 60_000 }
@@ -70,6 +71,12 @@ class OrderNotificationListener : NotificationListenerService() {
 
         if (prefs.autoOpen) {
             val store = OrderStore.get(this)
+            // Chuông lặp lại của cùng một đơn: không mở lại đơn, tránh giành màn hình của nhân viên
+            val repeat = runCatching { store.isRepeatNotification(pkg, sbn.key, contentDigest) }.getOrDefault(false)
+            if (repeat) {
+                AgentLog.add("Bỏ qua thông báo lặp lại của đơn đang/vừa đọc")
+                return
+            }
             val queueId = runCatching {
                 store.apply {
                     pruneCompletedNotifications()

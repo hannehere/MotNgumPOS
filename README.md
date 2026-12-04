@@ -66,6 +66,9 @@ hoặc muốn xem đơn trên màn hình lớn.
    Màn hình chính cũng có **Lưu trữ ngày** (đếm đơn đã đọc được theo ngày/nguồn) và **Hàng chờ đọc**.
    Khi nhiều thông báo đến cùng lúc, app xếp hàng FIFO và đọc từng đơn; thông báo không còn mở lại
    được sẽ hiện ở mục **Cần kiểm tra**, không bị âm thầm bỏ qua.
+   Chuông lặp lại của cùng một đơn không làm app mở lại đơn. Khi hàng đợi trống, app vẫn **đọc thụ động**
+   mọi màn hình chi tiết đơn đang mở (nhân viên tự mở đơn, Grab đang mở sẵn nên không bắn thông báo,
+   hoặc đã tắt “Tự mở đơn”) — chỉ đọc, không tự cuộn; đọc lại cùng đơn không in thêm tem.
 
 ## Chế độ B: có máy tính ở quầy
 
@@ -171,7 +174,8 @@ adb install -r grab-simulator/build/outputs/apk/debug/grab-simulator-debug.apk
 Trong MotNgum → **Cài đặt**, thêm `vn.motngum.grabsimulator` vào **App bán hàng cần theo dõi**,
 giữ bật tự mở đơn/cuộn, rồi cấp quyền thông báo cho simulator và quyền thông báo + Trợ năng cho MotNgum.
 Trong **MotNgum Order Simulator**, thử **Gửi 1 đơn mẫu**, **Gửi 3 đơn liên tiếp** (hàng đợi FIFO)
-và **Gửi đơn dài** (cuộn Accessibility). Kiểm tra đơn/tem, số đơn trong **Lưu trữ ngày** và mục
+**Gửi đơn dài** (cuộn Accessibility), **Gửi đơn kiểu Grab Việt Nam** (nhóm tuỳ chọn + ghi chú `Tên - '...'`)
+và **Đổ chuông lặp 3 lần** (phải chỉ đọc 1 lần). Kiểm tra đơn/tem, số đơn trong **Lưu trữ ngày** và mục
 **Hàng chờ đọc**. Các đơn này chỉ là dữ liệu giả lập; không tạo giao dịch thật.
 
 ## Chỉnh parser khi Grab đổi giao diện

@@ -69,6 +69,17 @@ class MainActivity : Activity() {
         content.addView(actionButton("Gửi đơn dài (test cuộn)") {
             withNotificationPermission { postOrder(OrderScenarios.long(OrderScenarios.nextTestCode())) }
         })
+        content.addView(actionButton("Gửi đơn kiểu Grab Việt Nam (nhóm tuỳ chọn + ghi chú)") {
+            withNotificationPermission { postOrder(OrderScenarios.grabVietnam(OrderScenarios.nextTestCode())) }
+        })
+        content.addView(actionButton("Đổ chuông lặp 3 lần cùng 1 đơn (test chống mở trùng)") {
+            withNotificationPermission {
+                val order = OrderScenarios.single(OrderScenarios.nextTestCode())
+                val id = nextNotificationId++
+                repeat(3) { i -> handler.postDelayed({ postOrder(order, id) }, i * REPEAT_INTERVAL_MS) }
+                toast("Sẽ đăng lại thông báo ${order.code} 3 lần")
+            }
+        })
         content.addView(actionButton("Huỷ notification mô phỏng") {
             getSystemService(NotificationManager::class.java).cancelAll()
             toast("Đã huỷ notification của simulator")
@@ -96,8 +107,9 @@ class MainActivity : Activity() {
         afterPermission = null
     }
 
-    private fun postOrder(order: SimulatedOrder) {
-        val id = nextNotificationId++
+    /** [notificationId] giống nhau = Android coi là cập nhật cùng một thông báo (như chuông lặp của Grab). */
+    private fun postOrder(order: SimulatedOrder, notificationId: Int = nextNotificationId++) {
+        val id = notificationId
         val detailIntent = Intent(this, OrderDetailActivity::class.java).apply {
             putExtra(OrderDetailActivity.EXTRA_CODE, order.code)
             putStringArrayListExtra(OrderDetailActivity.EXTRA_LINES, ArrayList(order.lines))
@@ -150,5 +162,6 @@ class MainActivity : Activity() {
         private const val CHANNEL_ID = "motngum_simulator_orders"
         private const val REQUEST_NOTIFICATIONS = 301
         private const val BURST_INTERVAL_MS = 250L
+        private const val REPEAT_INTERVAL_MS = 4000L
     }
 }

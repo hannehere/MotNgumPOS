@@ -36,4 +36,15 @@ class OrderScenariosTest {
         assertEquals("Tạm tính", order.lines.last { it == "Tạm tính" })
         assertEquals("Chấp nhận", order.lines.last())
     }
+
+    @Test
+    fun grabVietnamScenarioMatchesRealLayout() {
+        val order = OrderScenarios.grabVietnam("GF-303")
+        assertEquals("GF-303", order.lines[1])
+        assertTrue(order.lines.contains("Như - 'ÍT ĐÁ'"))
+        // giá trị tuỳ chọn luôn có giá ngay sau (kể cả 0) — dấu hiệu parser dùng để bỏ dòng tên nhóm
+        val i = order.lines.indexOf("Size M 500ml")
+        assertEquals("6.000", order.lines[i + 1])
+        assertEquals("Chấp nhận", order.lines.last())
+    }
 }
