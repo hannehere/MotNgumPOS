@@ -3,8 +3,6 @@ package vn.motngum.agent
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.Executors
 
 /**
@@ -67,39 +65,91 @@ object OrderManager {
         printer.execute {
             val store = OrderStore.get(ctx)
             val order = store.get(orderId)
-            val err = if (order == null) "Không tìm thấy đơn" else runCatching {
+            val err = if (order == null) "Không tìm thấy đơn" else try {
                 val prefs = Prefs(ctx)
                 val images = Labels.renderOrder(order, prefs.labelSize, prefs.shopName, only).map(Labels::toMono)
-                send(prefs, Tspl.job(images, prefs.labelSize, prefs.printDensity))
+                Printer.print(
+                    prefs.printerHost, prefs.printerPort, Tspl.job(images, prefs.labelSize, prefs.printDensity),
+                    images.size, prefs.printerStatusCheck,
+                )
                 store.markPrinted(orderId)
                 AgentLog.add("Đã in ${images.size} tem đơn ${order.code}")
                 null
-            }.getOrElse {
-                if (auto) store.markPrintFailed(orderId)
-                AgentLog.add("In lỗi đơn ${order.code}: ${it.message}")
-                "Không in được: ${it.message}"
+            } catch (e: Exception) {
+                val pe = e as? PrinterException
+                val partial = pe?.partial ?: false
+                val reason = e.message ?: e.toString()
+                // Lỗi trước khi in (hết giấy, mất kết nối): đơn tự in vẫn để chờ tự in lại khi máy sẵn sàng.
+                // Lỗi giữa chừng: có thể đã ra vài tem -> không tự in lại cả đơn, chờ nhân viên.
+                store.setPrintError(orderId, reason, blockAutoRetry = partial || !auto)
+                AgentLog.add("In lỗi đơn ${order.code}: $reason")
+                PrinterAlerts.printFailed(ctx, order, reason, partial)
+                startPrinterWatch(ctx)
+                if (partial) "In lỗi giữa chừng: $reason – kiểm tra tem đã ra, bấm In lại hoặc in từng tem"
+                else "Không in được: $reason"
             }
             notifyChanged()
             done?.let { cb -> main.post { cb(err) } }
         }
     }
 
-    fun sendRaw(context: Context, data: ByteArray, done: (String?) -> Unit) {
+    fun sendRaw(context: Context, data: ByteArray, labelCount: Int = 0, done: (String?) -> Unit) {
         val prefs = Prefs(context)
         printer.execute {
-            val err = runCatching { send(prefs, data); null }.getOrElse { "Không in được: ${it.message}" }
+            val err = try {
+                Printer.print(prefs.printerHost, prefs.printerPort, data, labelCount, prefs.printerStatusCheck && labelCount > 0)
+                null
+            } catch (e: Exception) {
+                "Không in được: ${e.message}"
+            }
+            notifyChanged()
             main.post { done(err) }
         }
     }
 
-    private fun send(prefs: Prefs, data: ByteArray) {
-        if (prefs.printerHost.isBlank()) error("Chưa nhập IP máy in trong Cài đặt")
-        Socket().use { s ->
-            s.connect(InetSocketAddress(prefs.printerHost, prefs.printerPort), 4000)
-            s.soTimeout = 8000
-            s.getOutputStream().apply { write(data); flush() }
+    // ------------------------------------------------- theo dõi máy in lỗi ---
+    private var watching = false
+    private var wasBlocked = false
+
+    /**
+     * Khi có đơn in lỗi: cứ [WATCH_INTERVAL_MS] hỏi trạng thái máy in một lần. Máy sẵn sàng trở lại thì
+     * tự in các đơn chưa in được tem nào, và báo nhân viên in lại các đơn lỗi giữa chừng.
+     */
+    fun startPrinterWatch(context: Context) {
+        appContext = context.applicationContext
+        main.post {
+            if (watching) return@post
+            watching = true
+            main.postDelayed(watchRunnable, WATCH_INTERVAL_MS)
         }
     }
 
+    private val watchRunnable: Runnable = Runnable {
+        val ctx = appContext
+        if (ctx == null) { watching = false; return@Runnable }
+        printer.execute {
+            val store = OrderStore.get(ctx)
+            val failed = store.ordersWithPrintError()
+            if (failed.isEmpty()) {
+                main.post { watching = false }
+                return@execute
+            }
+            val prefs = Prefs(ctx)
+            val st = runCatching { Printer.status(prefs.printerHost, prefs.printerPort) }
+            val ready = st.isSuccess && st.getOrNull().let { it == null || !PrinterStatus.isBlocking(it) }
+            notifyChanged()
+            if (ready) {
+                // Báo 1 lần khi máy vừa hết lỗi (vd. đã thay giấy), kèm số đơn cần bấm In lại
+                if (wasBlocked) PrinterAlerts.printerReady(ctx, failed.count { it.printCount != 0 })
+                wasBlocked = false
+                main.post { runDuePrints() } // in lại các đơn chưa ra tem nào
+            } else {
+                wasBlocked = true
+            }
+            main.post { if (watching) main.postDelayed(watchRunnable, WATCH_INTERVAL_MS) }
+        }
+    }
+
+    private const val WATCH_INTERVAL_MS = 10_000L
     private val TOKEN = Any()
 }

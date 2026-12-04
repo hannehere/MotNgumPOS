@@ -60,6 +60,12 @@ class MainActivity : Activity() {
         listOf(labelW, labelH, labelGap).forEach { it.isEnabled = prefs.labelPreset == null }
         val shopName = findViewById<EditText>(R.id.shopName).apply { setText(prefs.shopName) }
         val autoPrint = findViewById<Switch>(R.id.autoPrint).apply { isChecked = prefs.autoPrint }
+        val statusCheck = findViewById<Switch>(R.id.printerStatusCheck).apply { isChecked = prefs.printerStatusCheck }
+        findViewById<Button>(R.id.btnPrinterCheck).setOnClickListener {
+            prefs.printerHost = printerHost.text.toString()
+            prefs.printerPort = printerPort.text.toString().toIntOrNull() ?: 9100
+            checkPrinter()
+        }
 
         findViewById<Button>(R.id.btnSave).setOnClickListener {
             val badRegex = listOf(notifRegex, codeRegex).firstOrNull {
@@ -87,6 +93,7 @@ class MainActivity : Activity() {
             prefs.labelGapMm = labelGap.text.toString().toIntOrNull()?.coerceIn(0, 10) ?: 2
             prefs.shopName = shopName.text.toString()
             prefs.autoPrint = autoPrint.isChecked
+            prefs.printerStatusCheck = statusCheck.isChecked
             OrderReaderService.instance?.applyPackages()
             Toast.makeText(this, "Đã lưu", Toast.LENGTH_SHORT).show()
             refreshStatus()
@@ -133,6 +140,52 @@ class MainActivity : Activity() {
     override fun onPause() {
         AgentLog.listener = null
         super.onPause()
+    }
+
+    /**
+     * Chẩn đoán máy in: kết nối + đọc byte trạng thái (<ESC>!?). Dùng để xác nhận XP-365B có trả lời
+     * và bit nào là "hết giấy": bấm lúc bình thường, lúc mở nắp, lúc tháo cuộn giấy rồi so sánh.
+     */
+    private fun checkPrinter() {
+        val host = prefs.printerHost
+        val port = prefs.printerPort
+        Toast.makeText(this, "Đang kiểm tra máy in…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val report = buildString {
+                append("Máy in: $host:$port\n")
+                if (host.isBlank()) { append("❌ Chưa nhập IP máy in"); return@buildString }
+                try {
+                    java.net.Socket().use { s ->
+                        val t0 = System.currentTimeMillis()
+                        s.connect(java.net.InetSocketAddress(host, port), 4000)
+                        append("✅ Kết nối được (${System.currentTimeMillis() - t0} ms)\n\n")
+                        val st = Printer.queryStatus(s.getInputStream(), s.getOutputStream(), s, 2000)
+                        if (st == null) {
+                            append("⚠ Máy in KHÔNG trả lời lệnh trạng thái <ESC>!?\n")
+                            append("→ Không phát hiện được hết giấy. App vẫn in bình thường.\n")
+                        } else {
+                            append("Byte trạng thái: ${PrinterStatus.hex(st)}\n")
+                            append("Hiểu là: ${PrinterStatus.describe(st)}\n")
+                        }
+                    }
+                } catch (e: Exception) {
+                    append("❌ Không kết nối được: ${e.message}\n")
+                    append("→ Kiểm tra IP, dây LAN, máy in đã bật, tablet cùng mạng WiFi với router của máy in.\n")
+                }
+                append("\nĐể xác nhận: bấm kiểm tra 3 lần – lúc bình thường, lúc MỞ NẮP, lúc THÁO CUỘN GIẤY – ")
+                append("rồi copy cả 3 kết quả gửi cho người cài đặt.")
+            }
+            AgentLog.add(report.lineSequence().filter { it.startsWith("Byte") || it.startsWith("⚠") || it.startsWith("❌") }.joinToString(" | "))
+            runOnUiThread {
+                android.app.AlertDialog.Builder(this).setTitle("Kiểm tra máy in").setMessage(report)
+                    .setPositiveButton("Copy") { _, _ ->
+                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("printer", report))
+                        Toast.makeText(this, "Đã copy", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Đóng", null).show()
+            }
+        }.start()
     }
 
     private fun refreshStatus() {

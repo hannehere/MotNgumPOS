@@ -49,9 +49,10 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 
 - [ ] 💻 **Khoá ký APK cố định** (lưu trong GitHub Secrets) để cập nhật bằng cách cài đè,
       không phải gỡ app và cấp quyền lại
-- [ ] 💻 **In lỗi thì tự thử lại** (máy in mất mạng, hết giấy, mở nắp) + chuông/thông báo cảnh báo trên tablet
+- [x] 💻 **Báo hết giấy / mở nắp / mất kết nối** (chuông + thông báo), tự in lại đơn chưa ra tem khi máy sẵn sàng
+- [ ] 👤 Xác nhận bit trạng thái trên XP-365B thật (kịch bản B10 trong docs/TEST_PLAN.md)
 - [ ] 💻 **Cảnh báo khi app ngừng theo dõi đơn**: Trợ năng hoặc quyền thông báo bị hệ thống tắt
-- [ ] 💻 Kiểm tra máy in định kỳ, hiện trạng thái kết nối máy in trên màn hình chính
+- [x] 💻 Kiểm tra máy in định kỳ khi có đơn lỗi, hiện trạng thái máy in trên màn hình chính
 - [ ] 💻 Phát hiện **đơn bị huỷ** trên Grab → đánh dấu huỷ, báo nhân viên bỏ ly
 - [ ] 💻 Món số lượng ≥ 2 có ghi chú khác nhau từng ly (vd. "1 ly ít đá, 1 ly nhiều đá") — hiện in cả câu lên mọi tem
 - [ ] 💻 Âm báo đơn mới trong app (tuỳ chọn)

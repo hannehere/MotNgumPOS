@@ -134,6 +134,18 @@
             android:layout_height="wrap_content"
             android:text="Tự in tem khi có đơn" />
 
+        <Switch
+            android:id="@+id/printerStatusCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Theo dõi trạng thái máy in (báo hết giấy, mở nắp)" />
+
+        <Button
+            android:id="@+id/btnPrinterCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Kiểm tra máy in" />
+
         <TextView style="@android:style/TextAppearance.Material.Subhead"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:text="Máy chủ POS trên máy tính (chỉ dùng khi tắt “Tự chạy”)" />

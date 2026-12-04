@@ -25,6 +25,8 @@ data class StoredOrder(
     val screenshot: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Lý do lần in gần nhất bị lỗi (hết giấy, mở nắp, mất kết nối…); rỗng = không lỗi. */
+    val printError: String = "",
 ) {
     val cupCount: Int get() = items.sumOf { it.qty }
 }
@@ -51,7 +53,7 @@ data class QueuedNotification(
 
 /** Lưu đơn trong SQLite trên máy (không cần máy tính / internet). */
 class OrderStore private constructor(private val appContext: Context) :
-    SQLiteOpenHelper(appContext, "motngum.db", null, 3) {
+    SQLiteOpenHelper(appContext, "motngum.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -61,7 +63,8 @@ class OrderStore private constructor(private val appContext: Context) :
                 note TEXT NOT NULL DEFAULT '', items_json TEXT NOT NULL DEFAULT '[]',
                 status TEXT NOT NULL DEFAULT 'new', changed_after_print INTEGER NOT NULL DEFAULT 0,
                 print_count INTEGER NOT NULL DEFAULT 0, raw_text TEXT NOT NULL DEFAULT '',
-                screenshot TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
+                screenshot TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                print_error TEXT NOT NULL DEFAULT '')"""
         )
         db.execSQL("CREATE INDEX idx_code ON orders(source, code, created_at)")
         db.execSQL("CREATE INDEX idx_status ON orders(status)")
@@ -81,6 +84,9 @@ class OrderStore private constructor(private val appContext: Context) :
         }
         if (oldVersion >= 2 && oldVersion < 3) {
             db.execSQL("ALTER TABLE notification_queue ADD COLUMN screen_text TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE orders ADD COLUMN print_error TEXT NOT NULL DEFAULT ''")
         }
     }
 
@@ -168,7 +174,7 @@ class OrderStore private constructor(private val appContext: Context) :
     fun markPrinted(id: Long) {
         writableDatabase.execSQL(
             "UPDATE orders SET status=CASE WHEN status='new' THEN 'printed' ELSE status END," +
-                " print_count=MAX(print_count,0)+1, changed_after_print=0 WHERE id=?",
+                " print_count=MAX(print_count,0)+1, changed_after_print=0, print_error='' WHERE id=?",
             arrayOf(id),
         )
     }
@@ -176,6 +182,26 @@ class OrderStore private constructor(private val appContext: Context) :
     @Synchronized
     fun markPrintFailed(id: Long) =
         writableDatabase.execSQL("UPDATE orders SET print_count=-1 WHERE id=? AND print_count=0", arrayOf(id))
+
+    /**
+     * Ghi lỗi in. [blockAutoRetry] = true khi có thể đã in một phần (lỗi giữa chừng): không để vòng tự in
+     * in lại cả đơn (tránh trùng tem) – nhân viên tự bấm In lại. Lỗi trước khi in thì để print_count như cũ
+     * để tự in khi máy in sẵn sàng trở lại.
+     */
+    @Synchronized
+    fun setPrintError(id: Long, error: String, blockAutoRetry: Boolean) {
+        writableDatabase.execSQL(
+            "UPDATE orders SET print_error=?, print_count=CASE WHEN ? AND print_count=0 THEN -1 ELSE print_count END WHERE id=?",
+            arrayOf(error.take(300), if (blockAutoRetry) 1 else 0, id),
+        )
+    }
+
+    /** Đơn đang có lỗi in chưa xử lý (chưa xong/huỷ). */
+    @Synchronized
+    fun ordersWithPrintError(): List<StoredOrder> = readableDatabase.rawQuery(
+        "SELECT * FROM orders WHERE print_error!='' AND status IN ('new','printed') ORDER BY id",
+        null,
+    ).use { c -> buildList { while (c.moveToNext()) add(row(c)) } }
 
     @Synchronized
     fun setScreenshot(id: Long, path: String) = update(id, ContentValues().apply { put("screenshot", path) }, touch = false)
@@ -404,6 +430,7 @@ class OrderStore private constructor(private val appContext: Context) :
             items = itemsFromJson(s("items_json")), status = s("status"),
             changedAfterPrint = i("changed_after_print") != 0L, printCount = i("print_count").toInt(),
             rawText = s("raw_text"), screenshot = s("screenshot"), createdAt = i("created_at"), updatedAt = i("updated_at"),
+            printError = s("print_error"),
         )
     }
 

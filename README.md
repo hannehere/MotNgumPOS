@@ -72,6 +72,19 @@ hoặc muốn xem đơn trên màn hình lớn.
    mọi màn hình chi tiết đơn đang mở (nhân viên tự mở đơn, Grab đang mở sẵn nên không bắn thông báo,
    hoặc đã tắt “Tự mở đơn”) — chỉ đọc, không tự cuộn; đọc lại cùng đơn không in thêm tem.
 
+### Báo hết giấy / mở nắp máy in
+
+App hỏi trạng thái máy in (lệnh TSPL `<ESC>!?`) **trước khi in** và **trong lúc in**:
+- Hết giấy / mở nắp / kẹt giấy **trước khi in** → không gửi lệnh in, đơn hiện *⚠ In lỗi*, tablet báo chuông + thông báo.
+  Thay giấy / đóng nắp xong, app tự in lại (kiểm tra lại mỗi 10 giây).
+- Hết giấy **giữa chừng** → đơn hiện *⚠ In lỗi* (có thể đã ra vài tem). App **không** tự in lại cả đơn để tránh trùng
+  tem; nhân viên bấm **In lại** hoặc **Xem tem** → bấm từng tem còn thiếu.
+- Máy in không trả lời lệnh trạng thái → app vẫn in bình thường nhưng không báo được hết giấy.
+
+Ý nghĩa từng bit trạng thái lấy theo tài liệu TSPL của TSC; **cần xác nhận trên XP-365B** bằng nút
+**⚙ Cài đặt → Kiểm tra máy in** (bấm lúc bình thường, lúc mở nắp, lúc tháo cuộn giấy). Nếu máy báo sai,
+tắt **Theo dõi trạng thái máy in** trong Cài đặt.
+
 ## Chế độ B: có máy tính ở quầy
 
 ### 1. Cài server

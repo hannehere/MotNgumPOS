@@ -52,6 +52,11 @@ class OrdersActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         OrderStore.get(this).deleteOlderThan(30)
+        // Android 13+: cần quyền thông báo để báo lỗi máy in khi đang ở màn hình khác
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        if (OrderStore.get(this).ordersWithPrintError().isNotEmpty()) OrderManager.startPrinterWatch(this)
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(245, 243, 239)) }
 
@@ -112,6 +117,9 @@ class OrdersActivity : Activity() {
         status.text = buildString {
             append(if (a11y) "✅ Đang theo dõi đơn" else "❌ Chưa bật Trợ năng – vào Cài đặt")
             append("  ·  Máy in: ").append(prefs.printerHost.ifBlank { "chưa cài" })
+            Printer.lastStatusText.takeIf { it.isNotBlank() }?.let { append(" (").append(it).append(")") }
+            OrderStore.get(this@OrdersActivity).ordersWithPrintError().size.takeIf { it > 0 }
+                ?.let { append("  ·  ⚠ In lỗi: ").append(it).append(" đơn") }
             append("  ·  Tự in: ").append(if (prefs.autoPrint) "bật" else "tắt")
             append("  ·  Hôm nay: ").append(todayCount).append(" đơn")
             val waiting = (queueCounts["queued"] ?: 0) + (queueCounts["processing"] ?: 0)
@@ -154,7 +162,14 @@ class OrdersActivity : Activity() {
         card.addView(head)
         if (o.customer.isNotBlank()) card.addView(small(o.customer, muted))
         if (o.changedAfterPrint) card.addView(small("⚠ Đơn thay đổi sau khi đã in — kiểm tra & in lại", warn, bold = true))
-        if (o.printCount < 0) card.addView(small("⚠ Chưa in được — kiểm tra máy in rồi bấm “In tem”", warn, bold = true))
+        if (o.printError.isNotBlank()) {
+            val hint = if (o.printCount == 0 && o.status == "new" && Prefs(this).autoPrint)
+                "chưa ra tem nào – thay giấy/đóng nắp xong app sẽ tự in"
+            else "có thể đã ra một phần tem – xử lý máy in rồi bấm “In lại” hoặc Xem tem → in từng tem còn thiếu"
+            card.addView(small("⚠ In lỗi: ${o.printError} — $hint", red, bold = true))
+        } else if (o.printCount < 0) {
+            card.addView(small("⚠ Chưa in được — kiểm tra máy in rồi bấm “In tem”", warn, bold = true))
+        }
 
         for (it in o.items) {
             card.addView(TextView(this).apply {
@@ -251,7 +266,7 @@ class OrdersActivity : Activity() {
         )
         val p = Prefs(this)
         val data = Tspl.job(Labels.renderOrder(demo, p.labelSize, p.shopName).map(Labels::toMono), p.labelSize, p.printDensity)
-        OrderManager.sendRaw(this, data) { err -> toast(err ?: "Đã gửi tem thử") }
+        OrderManager.sendRaw(this, data, labelCount = 1) { err -> toast(err ?: "Đã in tem thử") }
     }
 
     /** Đổi cuộn tem: chọn khổ rồi căn khe ngay để tem không in lệch. */

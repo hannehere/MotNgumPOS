@@ -83,10 +83,13 @@ class RenderTest {
         Thread.sleep(1300)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
 
-        val data = String(received.get(10, java.util.concurrent.TimeUnit.SECONDS), Charsets.ISO_8859_1)
+        val raw = String(received.get(10, java.util.concurrent.TimeUnit.SECONDS), Charsets.ISO_8859_1)
+        // Máy in giả này không trả lời lệnh trạng thái <ESC>!? -> app hỏi 1 lần rồi in bình thường
+        assertTrue(raw.startsWith("\u001b!?"))
+        val data = raw.removePrefix("\u001b!?")
         assertTrue(data.startsWith("SIZE 50 mm,30 mm"))
         assertEquals(3, Regex("BITMAP 0,0,50,240,0,").findAll(data).count())
-        for (i in 0 until 50) { // chờ executor cập nhật trạng thái
+        for (i in 0 until 100) { // chờ executor cập nhật trạng thái
             if (OrderStore.get(ctx).get(id)!!.status == "printed") break
             Thread.sleep(50)
         }
@@ -121,5 +124,45 @@ class RenderTest {
             "Size Cf", "Size L 700ml", "9.000", "Topping", "Thêm trân châu trắng", "5.000", "Thêm pudding trứng", "5.000",
         ))!!)!!
         Labels.renderOrder(long, LabelSize(40, 30, 2), "Một Ngụm").forEachIndexed { i, b -> save(b, "long-40x30-${i + 1}.png") }
+    }
+
+    /** Hết giấy khi có đơn tự in: đơn giữ lỗi, không in; thay giấy xong -> vòng theo dõi tự in lại. */
+    @Test
+    fun outOfPaperThenAutoRetryWhenReady() {
+        val ctx = RuntimeEnvironment.getApplication()
+        var paper = false
+        FakePrinter { if (paper) 0x00 else 0x04 }.use { fake ->
+            Prefs(ctx).apply { printerHost = "127.0.0.1"; printerPort = fake.port; printDelayMs = 1000; autoPrint = true }
+            val id = OrderManager.ingestScreen(ctx, "com.grab.merchant", screen.map { it.replace("GF-512", "GF-888") })!!
+            val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            fun waitFor(cond: () -> Boolean) {
+                for (i in 0 until 100) {
+                    looper.idleFor(java.time.Duration.ofSeconds(2))
+                    if (cond()) return
+                    Thread.sleep(50)
+                }
+            }
+            Thread.sleep(1100)
+            waitFor { OrderStore.get(ctx).get(id)!!.printError.isNotEmpty() }
+            val failed = OrderStore.get(ctx).get(id)!!
+            assertEquals("Hết giấy", failed.printError)
+            assertEquals("new", failed.status)
+            assertEquals(0, failed.printCount) // chưa ra tem nào -> được phép tự in lại
+            assertTrue(!fake.receivedText.contains("BITMAP"))
+            val act = Robolectric.buildActivity(OrdersActivity::class.java).setup().get()
+            val root: View = act.window.decorView
+            root.measure(View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1600, 1400)
+            val shot = Bitmap.createBitmap(1600, 1400, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(shot))
+            save(shot, "orders-print-error.png")
+
+            paper = true // nhân viên thay giấy
+            waitFor { OrderStore.get(ctx).get(id)!!.status == "printed" }
+            val done = OrderStore.get(ctx).get(id)!!
+            assertEquals("printed", done.status)
+            assertEquals("", done.printError)
+            assertEquals(3, Regex("BITMAP").findAll(fake.receivedText).count())
+        }
     }
 }

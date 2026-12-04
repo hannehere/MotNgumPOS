@@ -59,6 +59,17 @@ Ghi kết quả từng mục vào bảng ở cuối file: ✅ đạt / ❌ lỗi
 
 > Nếu B2–B4 lệch/mờ/ngược: ghi lại, chụp ảnh tem, báo để chỉnh độ đậm / chiều in / khổ tem.
 
+### B-ST. Trạng thái máy in (hết giấy, mở nắp) – làm B10 trước tiên
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| B10 | ⚙ Cài đặt → **Kiểm tra máy in** 3 lần: (a) bình thường, (b) **mở nắp**, (c) **tháo cuộn giấy, đóng nắp**. Mỗi lần bấm **Copy** và gửi lại cả 3 kết quả | (a) *Kết nối được*, byte `0x00` – *Sẵn sàng*; (b) byte khác 0, hiểu là *Mở đầu in* / *Mở nắp*; (c) hiểu là *Hết giấy*. **Nếu khác** (vd. máy không trả lời, hoặc (c) hiện sai) → ghi lại, chưa làm B11–B14 |
+| B11 | Mở nắp máy in → **In thử** | Không in; toast *Không in được: Mở đầu in…*; tablet kêu bíp + thông báo *⚠ In lỗi* |
+| B12 | Tháo cuộn giấy → Simulator **Gửi 1 đơn mẫu** | Đơn ở tab *Mới / chờ in* với *⚠ In lỗi: Hết giấy — chưa ra tem nào…*; chuông + thông báo; thanh trên cùng *Máy in: … (Hết giấy) · ⚠ In lỗi: 1 đơn* |
+| B13 | Lắp lại giấy, đóng nắp, **không bấm gì**, chờ ≤ 20 giây | App **tự in** 3 tem của đơn B12; cảnh báo biến mất; thông báo *✅ Máy in đã sẵn sàng* |
+| B14 | Dùng cuộn tem **sắp hết** (còn 1–2 tem), gửi đơn 3 ly | Hết giấy giữa chừng → *⚠ In lỗi: Hết giấy khi đang in — có thể đã ra một phần tem…*; app **không** tự in lại. Lắp giấy → **Xem tem** → bấm tem còn thiếu → in đúng tem đó |
+| B15 | ⚙ Cài đặt → tắt **Theo dõi trạng thái máy in** → Lưu → In thử | In bình thường, không hỏi trạng thái (dùng khi máy báo sai) |
+
 ---
 
 ## C. Luồng đơn bằng simulator
@@ -240,6 +251,12 @@ Thiết bị: ______________________ · Android: ______ · Khổ tem: ______ · 
 | B7 | | |
 | B8 | | |
 | B9 | | |
+| B10 | | (dán 3 kết quả Kiểm tra máy in) |
+| B11 | | |
+| B12 | | |
+| B13 | | |
+| B14 | | |
+| B15 | | |
 | C1 | | |
 | C2 | | |
 | C3 | | |

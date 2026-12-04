@@ -91,6 +91,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("autoPrint", true)
         set(v) = sp.edit().putBoolean("autoPrint", v).apply()
 
+    /** Hỏi trạng thái máy in (hết giấy, mở nắp…) trước/trong khi in. Tắt nếu máy báo sai. */
+    var printerStatusCheck: Boolean
+        get() = sp.getBoolean("printerStatusCheck", true)
+        set(v) = sp.edit().putBoolean("printerStatusCheck", v).apply()
+
     var printDelayMs: Long
         get() = sp.getLong("printDelayMs", 4000)
         set(v) = sp.edit().putLong("printDelayMs", v).apply()

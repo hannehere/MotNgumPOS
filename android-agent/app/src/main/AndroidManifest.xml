@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Báo lỗi máy in (hết giấy, mở nắp) bằng thông báo, kể cả khi đang ở màn hình Grab -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+: cần khai báo để mở được app GrabMerchant khi không bấm được thông báo -->
     <queries>
