@@ -11,6 +11,8 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 ## P0 – Bắt buộc trước khi dùng bán hàng thật
 
 ### Thông tin cần chủ quán cung cấp
+- [ ] 👤 **Chuẩn bị máy Android** chạy GrabMerchant (video mẫu quay trên iPhone – iOS không cho đọc thông báo/màn hình
+      app khác). Kiểm tra GrabMerchant cho đăng nhập thêm 1 máy (tài khoản nhân viên/thu ngân)
 - [x] 💻 Chọn nhanh khổ tem 50×30 / 40×30 trên app (nút 📏 ở màn hình chính + Cài đặt)
 - [ ] 👤 Xác nhận khổ tem đang mua — mặc định 50 × 30 × 2 mm (khổ phổ biến nhất cho tem ly trà sữa);
       nếu dùng khổ khác (40×25, 50×35, 37×30…) thì nhập lại trong Cài đặt
@@ -31,6 +33,9 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
       bấm **📄 Chữ gốc → Copy** và gửi lại
 - [ ] 💻 Chỉnh `OrderParser.kt` (và `parser.py`) theo chữ thật, thêm từng đơn vào test
 - [x] 💻 Mẫu mã đơn theo GrabMerchant Handbook: `GF-567`, `GM-789` + hậu tố loại đơn T/F/M/D/MD
+- [x] 💻 Theo video đơn GF-229: ô ghi chú không tên ("ít đá"), dòng "N sản phẩm cho <khách>", bảng
+      "Thời gian làm đơn dự kiến" có đồng hồ đếm ngược (lọc trước khi ghép các lần đọc), mẫu thông báo
+      "Có đơn hàng mới: GF-xxx"
 - [x] 💻 Đối chiếu với đơn Grab **Việt Nam** thật (GF-303): mã `GF-303`; tuỳ chọn dạng *tên nhóm → giá trị → giá*;
       ghi chú dạng `Tên - 'nội dung'`; emoji trong chữ — parser đã xử lý, có test
 - [ ] 💻 Kiểm tra tự mở đơn khi có thông báo trên đúng phiên bản Android của tablet

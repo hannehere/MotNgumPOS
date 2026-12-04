@@ -106,6 +106,16 @@ Mong đợi – **2 tem**:
 - [ ] **Không** xuất hiện tên nhóm (*Size Cf, Độ Ngọt, Đá Hong, Loại Sữa…*) trên tem.
 - [ ] Không có ô vuông lỗi (emoji đã bị bỏ).
 
+### C3b. Đơn GF-229 (ô ghi chú "ít đá", topping, đồng hồ đếm ngược)
+1. Simulator → **Gửi đơn GF-229**. Màn hình chi tiết có banner *1 đơn hàng mới* và bảng *Thời gian làm đơn dự kiến* với đồng hồ chạy.
+
+Mong đợi – **2 tem**:
+- [ ] Tem 1: *Cacao Mint* – *size M 500ml, Sữa tươi, Ngọt Đúng Nè (100%), Đá Riêng, Choco tảng (khúc bạch choco), Have a good day bae*.
+- [ ] Tem 2: *Hojicha Latte* – *Have a good day bae, Sữa tươi, Ngọt Nhiều (150%), Đá Chung, size L 700ml* – `* ít đá`.
+- [ ] Không in tên nhóm (*Kích cỡ, Loại Sữa, Topping, Lời nhắn nhủ…*), không in *Chỉnh sửa đơn hàng*, *Xác nhận*, giờ đếm ngược.
+- [ ] Không bị nhân đôi món dù đồng hồ đổi trong lúc app tự cuộn.
+- [ ] Thông báo của simulator có dạng *Có đơn hàng mới: GF-…* / *Vui lòng bắt tay chuẩn bị đơn ngay.* (giống Grab thật).
+
 ### C4. Đơn dài (tự cuộn)
 1. Simulator → **Gửi đơn dài**.
 
@@ -260,6 +270,7 @@ Thiết bị: ______________________ · Android: ______ · Khổ tem: ______ · 
 | C1 | | |
 | C2 | | |
 | C3 | | |
+| C3b | | |
 | C4 | | |
 | C5 | | |
 | C6 | | |

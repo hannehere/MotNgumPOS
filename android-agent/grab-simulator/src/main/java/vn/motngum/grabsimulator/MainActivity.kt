@@ -72,6 +72,9 @@ class MainActivity : Activity() {
         content.addView(actionButton("Gửi đơn kiểu Grab Việt Nam (nhóm tuỳ chọn + ghi chú)") {
             withNotificationPermission { postOrder(OrderScenarios.grabVietnam(OrderScenarios.nextTestCode())) }
         })
+        content.addView(actionButton("Gửi đơn GF-229 (ghi chú \"ít đá\", topping, lời nhắn)") {
+            withNotificationPermission { postOrder(OrderScenarios.grabVietnamGf229(OrderScenarios.nextTestCode())) }
+        })
         content.addView(actionButton("Đổ chuông lặp 3 lần cùng 1 đơn (test chống mở trùng)") {
             withNotificationPermission {
                 val order = OrderScenarios.single(OrderScenarios.nextTestCode())

@@ -11,8 +11,8 @@ data class SimulatedOrder(
 object OrderScenarios {
     fun single(code: String): SimulatedOrder = SimulatedOrder(
         code = code,
-        notificationTitle = "Đơn mới",
-        notificationText = code,
+        notificationTitle = notificationTitle(code),
+        notificationText = NOTIFICATION_TEXT,
         lines = listOf(
             "Chi tiết đơn hàng",
             code,
@@ -71,7 +71,7 @@ object OrderScenarios {
             )
         }
         lines += listOf("Tạm tính", "170.000₫", "Chấp nhận")
-        return SimulatedOrder(code, "Đơn mới", code, lines)
+        return SimulatedOrder(code, notificationTitle(code), NOTIFICATION_TEXT, lines)
     }
 
     /**
@@ -80,8 +80,8 @@ object OrderScenarios {
      */
     fun grabVietnam(code: String): SimulatedOrder = SimulatedOrder(
         code = code,
-        notificationTitle = "Đơn mới",
-        notificationText = code,
+        notificationTitle = notificationTitle(code),
+        notificationText = NOTIFICATION_TEXT,
         lines = listOf(
             "Chi tiết đơn hàng", code,
             "1x", "Cà phê kem dẻo Buôn Mê", "33.000",
@@ -99,6 +99,32 @@ object OrderScenarios {
             "Tạm tính", "76.000", "Chấp nhận",
         ),
     )
+
+    /**
+     * Theo video đơn thật GF-229: ô ghi chú "ít đá" ngay dưới tên món (không có tên khách),
+     * dòng "2 sản phẩm cho …", nhóm "Lời nhắn nhủ cho khách iu", topping có giá.
+     */
+    fun grabVietnamGf229(code: String): SimulatedOrder = SimulatedOrder(
+        code = code,
+        notificationTitle = notificationTitle(code),
+        notificationText = NOTIFICATION_TEXT,
+        lines = listOf(
+            "Chi tiết đơn hàng", code,
+            "2 sản phẩm cho bảo hân", "Khách hàng mới", "Tải lên bằng chứng chuẩn bị", "Không cần dụng cụ ăn uống",
+            "1x", "Cacao Mint", "35.000",
+            "Kích cỡ", "size M 500ml", "0", "Loại Sữa", "Sữa tươi", "0", "Độ Ngọt", "Ngọt Đúng Nè (100%)", "0",
+            "Đá Hong", "Đá Riêng", "0", "Topping", "Choco tảng (khúc bạch choco)", "10.000",
+            "Lời nhắn nhủ cho khách iu 🫶", "Have a good day bae", "0",
+            "1x", "Hojicha Latte", "33.000", "ít đá",
+            "Lời nhắn nhủ cho khách iu 🫶", "Have a good day bae", "0", "Loại Sữa", "Sữa tươi", "0",
+            "Độ Ngọt", "Ngọt Nhiều (150%)", "0", "Đá Hong", "Đá Chung", "0", "Kích cỡ", "size L 700ml", "8.000",
+            "Chỉnh sửa đơn hàng", "Tổng (tạm tính)", "86.000₫", "Bao gồm thuế (0₫)",
+        ),
+    )
+
+    /** Mẫu thông báo thật của GrabMerchant VN. */
+    fun notificationTitle(code: String) = "Có đơn hàng mới: $code"
+    const val NOTIFICATION_TEXT = "Vui lòng bắt tay chuẩn bị đơn ngay."
 
     fun nextTestCode(): String = "GF-${System.currentTimeMillis().rem(900_000) + 100_000}"
 

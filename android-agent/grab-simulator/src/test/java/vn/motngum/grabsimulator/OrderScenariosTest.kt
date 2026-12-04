@@ -10,8 +10,8 @@ class OrderScenariosTest {
         val order = OrderScenarios.single("GF-303")
 
         assertEquals("GF-303", order.code)
-        assertTrue(order.notificationTitle.contains("Đơn"))
-        assertTrue(order.notificationText.contains(order.code))
+        assertEquals("Có đơn hàng mới: GF-303", order.notificationTitle)
+        assertEquals("Vui lòng bắt tay chuẩn bị đơn ngay.", order.notificationText)
         assertEquals(order.code, order.lines.first { it == order.code })
         assertTrue(order.lines.any { it.startsWith("1x") })
         assertTrue(order.lines.any { it.startsWith("Size ") })
@@ -24,7 +24,7 @@ class OrderScenariosTest {
         assertEquals(3, orders.size)
         assertEquals(3, orders.map { it.code }.distinct().size)
         assertEquals(listOf("GF-901", "GF-902", "GF-903"), orders.map { it.code })
-        assertTrue(orders.all { it.notificationText.contains(it.code) })
+        assertTrue(orders.all { it.notificationTitle.contains(it.code) })
     }
 
     @Test
@@ -46,5 +46,14 @@ class OrderScenariosTest {
         val i = order.lines.indexOf("Size M 500ml")
         assertEquals("6.000", order.lines[i + 1])
         assertEquals("Chấp nhận", order.lines.last())
+    }
+
+    @Test
+    fun gf229ScenarioHasNoteBoxAndCustomerLine() {
+        val order = OrderScenarios.grabVietnamGf229("GF-229")
+        assertEquals("Có đơn hàng mới: GF-229", order.notificationTitle)
+        assertTrue(order.lines.contains("2 sản phẩm cho bảo hân"))
+        val i = order.lines.indexOf("Hojicha Latte")
+        assertEquals(listOf("33.000", "ít đá"), order.lines.subList(i + 1, i + 3))
     }
 }

@@ -69,7 +69,20 @@ IGNORE_EXACT = {
     "đơn mới", "sẵn sàng", "ready", "đánh dấu sẵn sàng", "mark as ready", "giao hàng",
     "delivery", "tự đến lấy", "self pick-up", "pickup", "liên hệ", "chat", "gọi", "call",
     "món ăn", "danh sách món", "số lượng", "qty", "grabfood", "grabmart", "đã nhận", "x",
+    # GrabMerchant VN (màn hình chi tiết đơn + bảng "Thời gian làm đơn dự kiến")
+    "xem", "xác nhận", "đã làm xong", "phút", "chỉnh sửa đơn hàng", "khách hàng mới",
+    "tải lên bằng chứng chuẩn bị", "không cần dụng cụ ăn uống", "cần dụng cụ ăn uống",
+    "thời gian làm đơn dự kiến",
 }
+# Chữ giao diện thay đổi liên tục (đồng hồ đếm ngược, banner…) – bỏ trước khi ghép các lần đọc
+RE_UI_NOISE = [
+    re.compile(r"^\d+\s+đơn hàng mới$"),
+    re.compile(r"^\d{1,2}:\d{2}(\s*phút)?$"),
+    re.compile(r"^(thời gian làm đơn dự kiến|làm xong đơn trong|vui lòng chuẩn bị xong|"
+               r"có vẻ đơn hàng cần nhiều thời gian|nhấn nút quay lại hai lần)"),
+]
+# "2 sản phẩm cho bảo hân" -> tên khách
+RE_ITEMS_FOR = re.compile(r"^\d+\s+(?:sản phẩm|món)\s+cho\s+(.+)$", re.I)
 OPTION_HINTS = [
     "size", "đường", "đá", "sugar", "ice", "topping", "thêm", "ít", "nhiều", "không",
     "nóng", "lạnh", "%", "trân châu", "thạch", "kem", "pudding", "upsize",
@@ -92,9 +105,14 @@ def _is_stop(line: str) -> bool:
     return any(l == w or l.startswith(w + " ") or l.startswith(w + ":") or l.startswith(w + " (") for w in STOP_WORDS)
 
 
+def is_ui_noise(line: str) -> bool:
+    l = _low(line)
+    return any(p.search(l) for p in RE_UI_NOISE)
+
+
 def _is_ignored(line: str) -> bool:
     l = _low(line).rstrip(":")
-    return l in IGNORE_EXACT or RE_PRICE_ONLY.match(l) is not None
+    return l in IGNORE_EXACT or RE_PRICE_ONLY.match(l) is not None or is_ui_noise(line)
 
 
 def _strip_price(text: str) -> tuple[str, str]:
@@ -198,6 +216,11 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
                 note_buf = [body]
             continue
 
+        m = RE_ITEMS_FOR.match(line)
+        if m and not in_items:
+            order.customer = order.customer or m.group(1).strip()
+            continue
+
         m = RE_CUSTOMER.match(line)
         if m and not in_items:
             if m.group(1).strip():
@@ -259,10 +282,24 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
 
     # Grab VN: mỗi tuỳ chọn gồm "tên nhóm" (Size Cf, Độ Ngọt…) + "giá trị" + giá.
     # Nếu món có tuỳ chọn kèm giá thì chỉ giữ các dòng giá trị (dòng ngay trước giá).
+    # - dòng không giá mà dòng sau có giá = tên nhóm -> bỏ
+    # - dòng không giá TRƯỚC tuỳ chọn đầu tiên, không phải tên nhóm = ô ghi chú của món ("ít đá")
+    # - dòng không giá còn lại (sau tuỳ chọn cuối) = chữ giao diện -> bỏ
     for item in order.items:
         flags = priced.get(id(item), [])
         if any(flags) and len(flags) == len(item.options):
-            item.options = [o for o, f in zip(item.options, flags) if f]
+            first_priced = flags.index(True)
+            kept, notes = [], []
+            for i, (opt, f) in enumerate(zip(item.options, flags)):
+                if f:
+                    kept.append(opt)
+                elif i + 1 < len(flags) and flags[i + 1]:
+                    pass  # tên nhóm
+                elif i < first_priced:
+                    notes.append(opt)
+            item.options = kept
+            if notes:
+                item.note = ("; ".join(notes) + "; " + item.note).strip("; ")
 
     order.items = [i for i in order.items if i.name]
     return order

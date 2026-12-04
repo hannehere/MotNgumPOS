@@ -158,4 +158,56 @@ class OrderParserTest {
         assertEquals(false, OrderCodes.sameOrder("GF-567", "GF-568"))
         assertEquals(false, OrderCodes.sameOrder("GF-567", "GM-567"))
     }
+
+    // ---- Đơn thật GF-229 (video GrabMerchant VN) ------------------------------------------
+    private val gf229Top = listOf("1 đơn hàng mới", "Xem", "GF-229", "2 sản phẩm cho bảo hân", "Khách hàng mới",
+        "Tải lên bằng chứng chuẩn bị", "Không cần dụng cụ ăn uống")
+    private val gf229Item1 = listOf("1x", "Cacao Mint", "35.000",
+        "Kích cỡ", "size M 500ml", "0", "Loại Sữa", "Sữa tươi", "0", "Độ Ngọt", "Ngọt Đúng Nè (100%)", "0",
+        "Đá Hong", "Đá Riêng", "0", "Topping", "Choco tảng (khúc bạch choco)", "10.000",
+        "Lời nhắn nhủ cho khách iu 🫶", "Have a good day bae", "0")
+    private val gf229Item2 = listOf("1x", "Hojicha Latte", "33.000", "ít đá",
+        "Lời nhắn nhủ cho khách iu 🫶", "Have a good day bae", "0", "Loại Sữa", "Sữa tươi", "0",
+        "Độ Ngọt", "Ngọt Nhiều (150%)", "0", "Đá Hong", "Đá Chung", "0", "Kích cỡ", "size L 700ml", "8.000")
+    private fun sheet(timer: String) = listOf("Thời gian làm đơn dự kiến", timer, "phút",
+        "Vui lòng chuẩn bị xong đơn hàng trong thời gian này", "Xác nhận")
+    private val gf229Bottom = listOf("Chỉnh sửa đơn hàng", "Tổng (tạm tính)", "86.000₫", "Bao gồm thuế (0₫)",
+        "Giảm giá", "BATMANEXPP16T0VU", "-16.125")
+
+    private fun checkGf229(o: ParsedOrder) {
+        assertEquals("GF-229", o.code)
+        assertEquals("bảo hân", o.customer)
+        assertEquals(listOf("Cacao Mint", "Hojicha Latte"), o.items.map { it.name })
+        assertEquals(2, o.cupCount)
+        assertEquals(listOf("size M 500ml", "Sữa tươi", "Ngọt Đúng Nè (100%)", "Đá Riêng",
+            "Choco tảng (khúc bạch choco)", "Have a good day bae"), o.items[0].options)
+        assertEquals("", o.items[0].note)
+        assertEquals(listOf("Have a good day bae", "Sữa tươi", "Ngọt Nhiều (150%)", "Đá Chung", "size L 700ml"), o.items[1].options)
+        assertEquals("ít đá", o.items[1].note)
+        assertEquals("", o.note)
+    }
+
+    @Test
+    fun grabVnGf229FullScreen() = checkGf229(OrderParser.parse(gf229Top + gf229Item1 + gf229Item2 + gf229Bottom + sheet("9:01"), grab))
+
+    /**
+     * Mô phỏng 2 lần đọc khi tự cuộn: đồng hồ đếm ngược đã đổi (9:01 -> 8:59) giữa 2 lần.
+     * Sau khi lọc chữ giao diện (như OrderReaderService làm), ghép lại không bị nhân đôi món.
+     */
+    @Test
+    fun grabVnGf229ScrolledSnapshotsWithTickingTimer() {
+        fun read(lines: List<String>) = lines.filterNot(OrderParser::isUiNoise)
+        val first = read(gf229Top + gf229Item1 + gf229Item2.take(8) + sheet("9:01"))
+        val second = read(listOf("1 đơn hàng mới", "Xem", "GF-229") + gf229Item1.takeLast(6) + gf229Item2 + gf229Bottom + sheet("8:59"))
+        val merged = ScreenMerger.merge(first, second)
+        checkGf229(OrderParser.parse(merged, grab))
+    }
+
+    @Test
+    fun uiNoiseLines() {
+        listOf("1 đơn hàng mới", "9:01", "10:53 phút", "Thời gian làm đơn dự kiến", "Làm xong đơn trong",
+            "Có vẻ đơn hàng cần nhiều thời gian chuẩn bị. Chúng tôi sẽ giúp bạn thông báo đến khách hàng.",
+            "Nhấn nút quay lại hai lần sẽ đóng ứng dụng").forEach { assertEquals(it, true, OrderParser.isUiNoise(it)) }
+        listOf("ít đá", "size L 700ml", "Ngọt Nhiều (150%)", "GF-229").forEach { assertEquals(it, false, OrderParser.isUiNoise(it)) }
+    }
 }

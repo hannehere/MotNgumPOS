@@ -43,6 +43,8 @@ object OrderParser {
     private val RE_NOTE = Regex(
         "^(?:ghi\\s*chú|lưu\\s*ý|note|notes|special instructions?)\\s*(?:của\\s+\\S+(?:\\s+\\S+)?)?\\s*[:：]?\\s*(.*)$", I
     )
+    /** "2 sản phẩm cho bảo hân" -> tên khách. */
+    private val RE_ITEMS_FOR = Regex("^\\d+\\s+(?:sản phẩm|món)\\s+cho\\s+(.+)$", I)
     private val RE_CUSTOMER = Regex("^(?:khách\\s*hàng|khách|tên khách|customer|người nhận)\\s*[:：]?\\s*(.*)$", I)
     private val RE_BULLET = Regex("^[\\s•·\\-–+*▪◦>]+")
     private val RE_SPACES = Regex("[ \\t]+")
@@ -69,6 +71,10 @@ object OrderParser {
         "đơn mới", "sẵn sàng", "ready", "đánh dấu sẵn sàng", "mark as ready", "giao hàng",
         "delivery", "tự đến lấy", "self pick-up", "pickup", "liên hệ", "chat", "gọi", "call",
         "món ăn", "danh sách món", "số lượng", "qty", "grabfood", "grabmart", "đã nhận", "x",
+        // GrabMerchant VN (màn hình chi tiết đơn + bảng "Thời gian làm đơn dự kiến")
+        "xem", "xác nhận", "đã làm xong", "phút", "chỉnh sửa đơn hàng", "khách hàng mới",
+        "tải lên bằng chứng chuẩn bị", "không cần dụng cụ ăn uống", "cần dụng cụ ăn uống",
+        "thời gian làm đơn dự kiến",
     )
 
     fun norm(s: String): String =
@@ -85,7 +91,19 @@ object OrderParser {
 
     private fun isIgnored(line: String): Boolean {
         val l = low(line).trimEnd(':')
-        return l in IGNORE_EXACT || RE_PRICE_ONLY.matches(l)
+        return l in IGNORE_EXACT || RE_PRICE_ONLY.matches(l) || isUiNoise(line)
+    }
+
+    /** Chữ giao diện thay đổi liên tục (đồng hồ đếm ngược, banner…) – bỏ trước khi ghép các lần đọc. */
+    private val RE_UI_NOISE = listOf(
+        Regex("^\\d+\\s+đơn hàng mới$"),                          // banner "1 đơn hàng mới"
+        Regex("^\\d{1,2}:\\d{2}(\\s*phút)?$"),                    // đồng hồ "9:01 phút"
+        Regex("^(thời gian làm đơn dự kiến|làm xong đơn trong|vui lòng chuẩn bị xong|có vẻ đơn hàng cần nhiều thời gian|nhấn nút quay lại hai lần)"),
+    )
+
+    fun isUiNoise(line: String): Boolean {
+        val l = low(line)
+        return RE_UI_NOISE.any { it.containsMatchIn(l) }
     }
 
     private fun stripPrice(text: String): Pair<String, String> {
@@ -177,6 +195,12 @@ object OrderParser {
                 continue
             }
 
+            val mFor = RE_ITEMS_FOR.matchEntire(line)
+            if (mFor != null && !inItems) {
+                if (order.customer.isEmpty()) order.customer = mFor.groupValues[1].trim()
+                continue
+            }
+
             val mc = RE_CUSTOMER.matchEntire(line)
             if (mc != null && !inItems) {
                 val v = mc.groupValues[1].trim()
@@ -236,13 +260,28 @@ object OrderParser {
         noteBuf?.let { finishDashNote(it.toString()) }
 
         // Grab VN: mỗi tuỳ chọn gồm "tên nhóm" (Size Cf, Độ Ngọt…) + "giá trị" + giá.
-        // Nếu món có tuỳ chọn kèm giá thì chỉ giữ các dòng giá trị (dòng ngay trước giá).
+        // Nếu món có tuỳ chọn kèm giá:
+        //  - giữ dòng giá trị (dòng ngay trước giá);
+        //  - dòng không giá mà dòng sau có giá = tên nhóm -> bỏ;
+        //  - dòng không giá nằm TRƯỚC tuỳ chọn đầu tiên và không phải tên nhóm = ô ghi chú của món
+        //    (vd. "ít đá" ngay dưới tên món) -> ghi chú;
+        //  - dòng không giá còn lại (sau tuỳ chọn cuối) = chữ giao diện -> bỏ.
         for (item in order.items) {
             val flags = priced[item] ?: continue
             if (flags.any { it } && flags.size == item.options.size) {
-                val kept = item.options.filterIndexed { i, _ -> flags[i] }
+                val firstPriced = flags.indexOf(true)
+                val kept = mutableListOf<String>()
+                val notes = mutableListOf<String>()
+                item.options.forEachIndexed { i, opt ->
+                    when {
+                        flags[i] -> kept += opt
+                        flags.getOrNull(i + 1) == true -> Unit // tên nhóm
+                        i < firstPriced -> notes += opt
+                    }
+                }
                 item.options.clear()
                 item.options.addAll(kept)
+                if (notes.isNotEmpty()) item.note = joinNote(notes.joinToString("; "), item.note)
             }
         }
         order.items.removeAll { it.name.isEmpty() }

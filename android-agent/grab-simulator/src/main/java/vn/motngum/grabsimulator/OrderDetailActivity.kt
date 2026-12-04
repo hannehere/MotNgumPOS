@@ -11,6 +11,17 @@ import android.widget.TextView
 
 /** Accessibility-readable order detail screen opened by a simulator notification. */
 class OrderDetailActivity : Activity() {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var secondsLeft = 9 * 60 + 1
+    private lateinit var timer: TextView
+    private val tick = object : Runnable {
+        override fun run() {
+            secondsLeft = (secondsLeft - 1).coerceAtLeast(0)
+            timer.text = "%d:%02d".format(secondsLeft / 60, secondsLeft % 60)
+            handler.postDelayed(this, 1000)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val code = intent.getStringExtra(EXTRA_CODE).orEmpty()
@@ -20,15 +31,17 @@ class OrderDetailActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.WHITE)
         }
+        // Banner xanh trên cùng như app thật
         root.addView(TextView(this).apply {
-            text = "Chi tiết đơn hàng"
-            textSize = 20f
-            setPadding(dp(16), dp(12), dp(16), dp(8))
+            text = "1 đơn hàng mới"
+            textSize = 14f
+            setBackgroundColor(android.graphics.Color.rgb(214, 245, 214))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         })
         root.addView(TextView(this).apply {
             text = code
             textSize = 19f
-            setPadding(dp(16), 0, dp(16), dp(10))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         })
         val list = ListView(this).apply {
             adapter = ArrayAdapter(
@@ -40,12 +53,32 @@ class OrderDetailActivity : Activity() {
             isVerticalScrollBarEnabled = true
         }
         root.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        root.addView(TextView(this).apply {
-            text = "Chấp nhận (chỉ mô phỏng)"
+
+        // Bảng "Thời gian làm đơn dự kiến" có đồng hồ đếm ngược (chữ đổi liên tục – để test ghép lần đọc)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        sheet.addView(TextView(this).apply { text = "Thời gian làm đơn dự kiến"; textSize = 17f })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        timer = TextView(this).apply { text = "9:01"; textSize = 24f }
+        row.addView(timer)
+        row.addView(TextView(this).apply { text = "phút"; textSize = 16f; setPadding(dp(6), dp(6), 0, 0) })
+        sheet.addView(row)
+        sheet.addView(TextView(this).apply { text = "Vui lòng chuẩn bị xong đơn hàng trong thời gian này"; textSize = 12f })
+        sheet.addView(TextView(this).apply {
+            text = "Xác nhận"
             textSize = 16f
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            setPadding(0, dp(10), 0, 0)
+        })
+        root.addView(sheet, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         setContentView(root)
+        handler.postDelayed(tick, 1000)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        super.onDestroy()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

@@ -282,7 +282,8 @@ class OrderReaderService : AccessibilityService() {
         }
         val lines = ArrayList<String>()
         collect(root, lines, 0)
-        val clean = dedupeAdjacent(lines)
+        // Bỏ chữ giao diện đổi liên tục (đồng hồ đếm ngược…) để các lần đọc khi cuộn ghép khớp nhau
+        val clean = dedupeAdjacent(lines.filterNot(OrderParser::isUiNoise))
 
         val codeRegex = runCatching { Regex(prefs.codeRegex) }.getOrNull()
         val code = codeRegex?.find(clean.joinToString("\n"))?.value
@@ -363,7 +364,8 @@ class OrderReaderService : AccessibilityService() {
         val pkg = root.packageName?.toString() ?: return
         val lines = ArrayList<String>()
         collect(root, lines, 0)
-        val clean = dedupeAdjacent(lines)
+        // Bỏ chữ giao diện đổi liên tục (đồng hồ đếm ngược…) để các lần đọc khi cuộn ghép khớp nhau
+        val clean = dedupeAdjacent(lines.filterNot(OrderParser::isUiNoise))
         val code = runCatching { Regex(prefs.codeRegex) }.getOrNull()?.find(clean.joinToString("\n"))?.value
         if (code == null) {
             if (prefs.debugSendAll && clean.isNotEmpty()) sendScreen(pkg, clean)

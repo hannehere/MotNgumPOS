@@ -120,3 +120,41 @@ def test_grab_vietnam_real_order():
         assert o.items[1].note == ("vợ hồ đông quan: sốp ghi hộ em lời nhắn “cày một ngày hà an huy "
                                    "gần thêm một hàng” cho em có động lực với")
         assert o.note == ""
+
+
+# Đơn thật GF-229 (video GrabMerchant VN): banner, bảng "Thời gian làm đơn dự kiến" có đồng hồ đếm ngược,
+# ô ghi chú "ít đá" ngay dưới tên món (không có dạng `Tên - '...'`), nhóm tuỳ chọn + giá.
+GF229_TOP = ["1 đơn hàng mới", "Xem", "GF-229", "2 sản phẩm cho bảo hân", "Khách hàng mới",
+             "Tải lên bằng chứng chuẩn bị", "Không cần dụng cụ ăn uống"]
+GF229_ITEMS = [
+    "1x", "Cacao Mint", "35.000",
+    "Kích cỡ", "size M 500ml", "0", "Loại Sữa", "Sữa tươi", "0", "Độ Ngọt", "Ngọt Đúng Nè (100%)", "0",
+    "Đá Hong", "Đá Riêng", "0", "Topping", "Choco tảng (khúc bạch choco)", "10.000",
+    "Lời nhắn nhủ cho khách iu 🫶", "Have a good day bae", "0",
+    "1x", "Hojicha Latte", "33.000", "ít đá",
+    "Lời nhắn nhủ cho khách iu 🫶", "Have a good day bae", "0", "Loại Sữa", "Sữa tươi", "0",
+    "Độ Ngọt", "Ngọt Nhiều (150%)", "0", "Đá Hong", "Đá Chung", "0", "Kích cỡ", "size L 700ml", "8.000",
+]
+GF229_SHEET = ["Thời gian làm đơn dự kiến", "9:01", "phút", "Vui lòng chuẩn bị xong đơn hàng trong thời gian này", "Xác nhận"]
+GF229_BOTTOM = ["Chỉnh sửa đơn hàng", "Tổng (tạm tính)", "86.000₫", "Bao gồm thuế (0₫)", "Giảm giá", "BATMANEXPP16T0VU", "-16.125"]
+
+
+def check_gf229(o):
+    assert o.code == "GF-229"
+    assert o.customer == "bảo hân"
+    assert [(i.qty, i.name) for i in o.items] == [(1, "Cacao Mint"), (1, "Hojicha Latte")]
+    assert o.items[0].options == ["size M 500ml", "Sữa tươi", "Ngọt Đúng Nè (100%)", "Đá Riêng",
+                                  "Choco tảng (khúc bạch choco)", "Have a good day bae"]
+    assert o.items[0].note == ""
+    assert o.items[1].options == ["Have a good day bae", "Sữa tươi", "Ngọt Nhiều (150%)", "Đá Chung", "size L 700ml"]
+    assert o.items[1].note == "ít đá"
+    assert o.note == ""
+
+
+def test_grab_vn_gf229_sheet_after_list():
+    check_gf229(parse_order(GF229_TOP + GF229_ITEMS + GF229_BOTTOM + GF229_SHEET, GRAB))
+
+
+def test_grab_vn_gf229_sheet_in_the_middle_of_partial_screen():
+    # Lần đọc khi chưa cuộn tới phần tổng: bảng thời gian nằm ngay sau món cuối đang thấy
+    check_gf229(parse_order(GF229_TOP + GF229_ITEMS + GF229_SHEET + GF229_BOTTOM, GRAB))
