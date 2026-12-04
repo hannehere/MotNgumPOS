@@ -30,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
       # Runner ubuntu-latest đã có sẵn Android SDK (ANDROID_HOME)
       - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease :grab-simulator:assembleRelease
       - uses: actions/upload-artifact@v5
