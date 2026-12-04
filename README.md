@@ -178,6 +178,9 @@ Trong **MotNgum Order Simulator**, thử **Gửi 1 đơn mẫu**, **Gửi 3 đơ
 và **Đổ chuông lặp 3 lần** (phải chỉ đọc 1 lần). Kiểm tra đơn/tem, số đơn trong **Lưu trữ ngày** và mục
 **Hàng chờ đọc**. Các đơn này chỉ là dữ liệu giả lập; không tạo giao dịch thật.
 
+Kịch bản test đầy đủ trên thiết bị thật (máy in, simulator, độ bền, GrabMerchant thật) và bảng ghi
+kết quả: [docs/TEST_PLAN.md](docs/TEST_PLAN.md).
+
 ## Chỉnh parser khi Grab đổi giao diện
 
 Chế độ A: mở đơn tách sai trong app → **📄 Chữ gốc** → **Copy**, gửi đoạn chữ đó để chỉnh

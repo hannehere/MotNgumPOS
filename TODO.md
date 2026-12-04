@@ -16,6 +16,8 @@ Ký hiệu: 👤 = chủ quán làm / cung cấp · 💻 = lập trình
 - [ ] 👤 Model tablet/điện thoại + phiên bản Android
 - [ ] 👤 IP của máy in XP-365B (in trang self-test) và đặt IP cố định trong router
 
+> Làm theo kịch bản [docs/TEST_PLAN.md](docs/TEST_PLAN.md) và ghi kết quả vào bảng cuối file.
+
 ### Thử máy in thật (XP-365B qua LAN)
 - [ ] 👤 Chuyển máy in sang chế độ in tem, cắm LAN, nhập IP trong app → **Căn khe tem** → **In thử**
 - [ ] 💻 Chỉnh theo tem in ra: tem có bị lệch, ngược chiều (`DIRECTION`), mờ/đậm quá (`DENSITY`) không

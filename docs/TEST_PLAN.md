@@ -1,0 +1,259 @@
+# Kịch bản test thực tế – MotNgum POS (chế độ tự chạy trên tablet)
+
+Mục tiêu: xác nhận trên **thiết bị thật** rằng app nhận đơn → mở đơn → đọc đúng món → in đúng tem,
+không bỏ sót, không in trùng. Test tự động (CI) đã kiểm tra parser, lưu đơn, vẽ tem và lệnh in;
+kịch bản này kiểm tra phần chỉ chạy được trên máy thật: thông báo, Trợ năng, cuộn, máy in.
+
+Thứ tự: **Phần A (chuẩn bị) → B (máy in) → C (simulator) → D (độ bền) → E (Grab thật)**.
+Không chuyển sang phần E khi phần C còn lỗi nghiêm trọng.
+
+Ghi kết quả từng mục vào bảng ở cuối file: ✅ đạt / ❌ lỗi / ⚠️ đạt một phần.
+
+---
+
+## A. Chuẩn bị
+
+### A1. Thiết bị
+- [ ] Tablet/điện thoại Android dùng ở quầy. Ghi lại: model, phiên bản Android.
+- [ ] Máy in Xprinter XP-365B, **chế độ in tem**, cắm dây LAN vào cùng router với tablet.
+- [ ] Cuộn tem decal nhiệt (ghi lại khổ: rộng × cao × khe, mm).
+- [ ] IP máy in (in trang self-test), đã đặt IP cố định trong router.
+
+### A2. Cài app
+- [ ] Tải 2 APK từ GitHub → **Actions** → lần build mới nhất có ✅ → *Artifacts*:
+      `motngum-agent-apk` và `motngum-order-simulator-apk`.
+- [ ] Cài cả hai (cho phép "Cài ứng dụng không rõ nguồn gốc").
+
+### A3. Cấp quyền cho MotNgum
+- [ ] Android 13+: *Thông tin ứng dụng MotNgum → ⋮ → Cho phép cài đặt hạn chế*.
+- [ ] **Truy cập thông báo**: bật MotNgum.
+- [ ] **Trợ năng**: bật *MotNgum – đọc đơn hàng*.
+- [ ] **Pin: Không hạn chế** cho MotNgum (và GrabMerchant khi test phần E).
+- [ ] Màn hình chính MotNgum hiện **✅ Đang theo dõi đơn**.
+
+### A4. Cấu hình MotNgum (⚙ Cài đặt)
+- [ ] Bật **Tự chạy trên máy này**. Nhập IP máy in, cổng `9100`, khổ tem, tên quán.
+- [ ] **App bán hàng cần theo dõi**: `com.grab.merchant, vn.motngum.grabsimulator`
+- [ ] Bật: Tự mở đơn, Tự cuộn, Tự in tem. Chờ trước khi in: `4` giây.
+- [ ] Bấm **Lưu**.
+
+### A5. Cấu hình máy test
+- [ ] Mở **MotNgum Order Simulator** một lần, cho phép thông báo.
+- [ ] Tablet: cắm sạc, *Khoá màn hình: Không*, *Luôn bật màn hình khi sạc* (Tuỳ chọn nhà phát triển).
+
+---
+
+## B. Máy in
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| B1 | Màn hình chính → **↕ Căn khe tem** | Máy in kéo vài tem rồi dừng đúng mép tem; toast "Máy in đang dò khe tem…" |
+| B2 | Bấm **🖨 In thử** | Ra **1 tem**: dải đen trên cùng có `TEST` và `1/1`; tên *Trà sữa trân châu đường đen*; dòng *Size L, 50% đường, Ít đá*; `* Tem in thử`; chân tem có giờ + tên quán |
+| B3 | Xem tem B2 | Chữ tiếng Việt **đủ dấu**, không lệch ra ngoài tem, không lấn sang tem sau, đọc rõ ở khoảng cách cầm ly |
+| B4 | In thử 5 lần liên tiếp | 5 tem đều thẳng hàng, không trôi dần |
+| B5 | Rút dây LAN máy in → **In thử** | Toast "Không in được: …" sau vài giây; app không treo |
+| B6 | Cắm lại LAN → **In thử** | In bình thường |
+
+> Nếu B2–B4 lệch/mờ/ngược: ghi lại, chụp ảnh tem, báo để chỉnh độ đậm / chiều in / khổ tem.
+
+---
+
+## C. Luồng đơn bằng simulator
+
+Trước mỗi ca: mở màn hình chính MotNgum, ghi lại số **Hôm nay: N đơn**. Sau mỗi ca, quay về
+MotNgum để kiểm tra (nút Back hoặc mở lại app).
+
+### C1. Một đơn mẫu
+1. Simulator → **Gửi 1 đơn mẫu**.
+
+Mong đợi:
+- [ ] Trong ~3 giây app tự mở màn hình *Chi tiết đơn hàng* của simulator.
+- [ ] Khoảng 4–6 giây sau in ra **3 tem**: dải đen ghi `GRABSI GF-xxxxxx` (nhãn nguồn của simulator) và `1/3`, `2/3`, `3/3`.
+- [ ] Tem 1: *Trà sữa trân châu đường đen* – *Size L, 50% đường, Ít đá* – `* không lấy ống hút`.
+- [ ] Tem 2, 3: *Trà đào cam sả* – *Size M*.
+- [ ] MotNgum: đơn nằm ở tab **Đã in – đang pha**, *3 ly*. **Hôm nay** tăng 1.
+- [ ] **📥 Hàng chờ đọc**: không còn mục nào đang chờ.
+
+### C2. Ba đơn liên tiếp (hàng đợi FIFO)
+1. Simulator → **Gửi 3 đơn liên tiếp**.
+
+Mong đợi:
+- [ ] App mở và đọc **lần lượt từng đơn** theo thứ tự mã tăng dần, không mở chồng.
+- [ ] In **9 tem** (3 đơn × 3 ly); mỗi tem đúng mã đơn của nó, không trộn món giữa các đơn.
+- [ ] 3 đơn riêng biệt trong tab Đã in. **Hôm nay** tăng 3.
+- [ ] Hàng chờ đọc trống sau khi xong.
+
+### C3. Đơn kiểu Grab Việt Nam
+1. Simulator → **Gửi đơn kiểu Grab Việt Nam**.
+
+Mong đợi – **2 tem**:
+- [ ] Tem 1: *Cà phê kem dẻo Buôn Mê* – *Size M 500ml, Đá Chung, Ngọt Xíu Xiu (50%), Trộn đều kem muối* – `* Như: ÍT ĐÁ`.
+- [ ] Tem 2: *Bạc-Xỉu* – *Trà đá, Size L 700ml, Sữa tươi, Ngọt Xíu Xiu (50%)* – `* vợ hồ đông quan: sốp ghi hộ em…` (ghi chú dài, có thể bị cắt "…" ở cuối).
+- [ ] **Không** xuất hiện tên nhóm (*Size Cf, Độ Ngọt, Đá Hong, Loại Sữa…*) trên tem.
+- [ ] Không có ô vuông lỗi (emoji đã bị bỏ).
+
+### C4. Đơn dài (tự cuộn)
+1. Simulator → **Gửi đơn dài**.
+
+Mong đợi:
+- [ ] App **tự cuộn** danh sách xuống tới hết.
+- [ ] In **4 tem** (4 món × 1 ly), mỗi tem 3 tuỳ chọn (size, độ ngọt, đá) và `* đơn mô phỏng 1…4`.
+- [ ] Không thiếu món cuối, không lặp món.
+- [ ] Đơn **không** nằm trong mục *Cần kiểm tra*.
+
+### C5. Chuông lặp (chống mở trùng)
+1. Simulator → **Đổ chuông lặp 3 lần cùng 1 đơn** (đăng lại cùng thông báo 3 lần, cách 4 giây).
+
+Mong đợi:
+- [ ] App chỉ mở đơn **1 lần**, không giật màn hình lần 2, lần 3.
+- [ ] Chỉ in **3 tem** (1 đơn). **Hôm nay** tăng 1.
+- [ ] Nhật ký (⚙ Cài đặt → Nhật ký) có dòng *"Bỏ qua thông báo lặp lại…"*.
+
+### C6. Tắt "Tự mở đơn" – nhân viên tự mở (đọc thụ động)
+1. ⚙ Cài đặt → tắt **Tự mở đơn** → Lưu.
+2. Simulator → **Gửi 1 đơn mẫu**. App **không** tự mở đơn (đúng).
+3. Kéo thanh thông báo, **tự bấm** vào thông báo đơn.
+
+Mong đợi:
+- [ ] Màn hình chi tiết mở ra; app tự đọc và in **3 tem** sau ~4 giây.
+- [ ] Nhật ký có *"Đọc đơn GF-… đang mở trên màn hình"*.
+- [ ] Bấm Back rồi mở lại đúng đơn đó → **không in thêm tem**.
+
+4. Simulator → **Gửi đơn dài**, tự bấm thông báo, **tự cuộn** xuống từ từ tới cuối.
+- [ ] Ở chế độ này app **không tự cuộn**; khi mình cuộn tới đâu đơn cập nhật tới đó.
+- [ ] Cuối cùng in đủ **4 tem**. Nếu in trước khi cuộn xong: ghi lại số tem in ra (xem mục *Lưu ý*).
+
+5. Bật lại **Tự mở đơn** → Lưu.
+
+### C7. Màn hình tắt
+1. Tablet không đặt khoá màn hình.
+2. Simulator → **Gửi 3 đơn liên tiếp**, rồi **bấm nút nguồn tắt màn hình ngay** (trong vòng 1 giây).
+
+Mong đợi:
+- [ ] Màn hình tự sáng lên, app mở và đọc đủ đơn, in đủ tem.
+
+> Nếu tablet có khoá màn hình bằng mã/vân tay: app **không** đọc được (giới hạn của Android) – đơn sẽ vào
+> *Cần kiểm tra* sau 2 phút. Ghi lại để xác nhận cần tắt khoá màn hình.
+
+### C8. Thông báo bị xoá trước khi đọc
+1. Tắt Trợ năng MotNgum (Cài đặt Android → Trợ năng).
+2. Simulator → **Gửi 1 đơn mẫu**. Nhật ký MotNgum: *"Đơn đã xếp hàng; bật Trợ năng để bắt đầu đọc"*.
+3. Simulator → **Huỷ notification mô phỏng**.
+4. Bật lại Trợ năng MotNgum.
+
+Mong đợi:
+- [ ] Đơn **không** bị âm thầm mất: màn hình chính hiện *Cần kiểm tra: 1*;
+      **📥 Hàng chờ đọc** hiện mục đó với lý do *"Thông báo không còn hoạt động…"*.
+
+### C9. Trợ năng bật lại khi thông báo còn
+1. Tắt Trợ năng MotNgum. Simulator → **Gửi 1 đơn mẫu** (để nguyên thông báo).
+2. Bật lại Trợ năng.
+
+Mong đợi:
+- [ ] App tự mở đơn đang chờ, đọc và in **3 tem**.
+
+### C10. Máy in mất kết nối khi có đơn
+1. Rút LAN máy in. Simulator → **Gửi 1 đơn mẫu**.
+- [ ] Đơn vẫn được lưu (tab *Mới / chờ in*) với cảnh báo *"⚠ Chưa in được — kiểm tra máy in…"*.
+- [ ] App không tự in lại liên tục.
+2. Cắm lại LAN → bấm **🖨 In tem** trên đơn đó.
+- [ ] In đủ 3 tem, đơn chuyển sang *Đã in*.
+
+### C11. Thao tác trên đơn
+- [ ] **👁 Xem tem**: hiện đúng số tem, nội dung giống tem in ra.
+- [ ] Bấm 1 tem trong *Xem tem* → in **riêng** tem đó.
+- [ ] **🖨 In lại** → in lại toàn bộ tem của đơn.
+- [ ] **✔ Xong** → đơn sang tab *Xong*. **↺ Mở lại** → quay về *Đã in*.
+- [ ] **✕ Huỷ** → hỏi xác nhận, đơn biến khỏi danh sách đang làm.
+- [ ] **📄 Chữ gốc** → hiện chữ đọc được; **Copy** dán được sang Zalo/ghi chú.
+- [ ] **📷 Ảnh** (Android 11+) → hiện ảnh chụp màn hình đơn.
+
+### C12. Đơn tại quầy
+1. **+ Tạo đơn** → nhập:
+   ```
+   2x Trà sữa | Size L, 50% đường | ghi chú: ít ngọt
+   1x Cà phê muối | Ít đá
+   ```
+   → **Tạo & in tem**.
+- [ ] In **3 tem**, mã `T…`, nhãn nguồn trống (không có chữ GRAB).
+- [ ] **Hôm nay** **không** tăng (đơn tại quầy không tính vào lưu trữ đơn nhận).
+
+### C13. Lưu trữ ngày
+- [ ] **📊 Lưu trữ ngày**: số đơn hôm nay = số đơn simulator đã gửi thành công ở phần C
+      (mỗi đơn tính 1 lần dù đọc lại nhiều lần), tách theo nguồn (`grabsimulator`).
+
+---
+
+## D. Độ bền
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| D1 | Khởi động lại tablet, **không** mở MotNgum | Sau khi máy lên, gửi 1 đơn mẫu → vẫn tự đọc & in (Trợ năng, quyền thông báo tự bật lại) |
+| D2 | Để tablet ở quầy **≥ 2 giờ** không đụng vào, rồi gửi 1 đơn mẫu | Vẫn đọc & in (không bị hệ thống tắt ngầm). Nếu không: kiểm tra pin / Autostart theo hãng máy |
+| D3 | Tắt WiFi 1 phút rồi bật lại, gửi đơn | Đọc & in bình thường sau khi có mạng; trong lúc mất mạng đơn vẫn được lưu, in lỗi có cảnh báo |
+| D4 | Gửi liên tục 10 đơn (3 lần *Gửi 3 đơn liên tiếp* + 1 đơn) | Đủ 10 đơn, 30 tem, đúng thứ tự, Hàng chờ đọc trống ở cuối |
+
+---
+
+## E. GrabMerchant thật
+
+> ⚠️ App **không bấm** Chấp nhận/Từ chối; chỉ mở, đọc, cuộn. Vẫn nên có người đứng cạnh trong lần đầu.
+> Để không tốn tem khi thử, có thể tắt **Tự in tem** ở E1–E2, chỉ xem bằng **👁 Xem tem**.
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| E1 | Mở GrabMerchant, **tự mở** một đơn có sẵn (đơn đang làm hoặc lịch sử) | MotNgum tạo đơn đúng mã `GF-…`; *Xem tem* đúng món/tuỳ chọn/ghi chú như trên màn hình Grab |
+| E2 | Lặp E1 với 5–10 đơn **đủ kiểu**: 1 món; nhiều món; món 2x trở lên; có topping; có ghi chú; đơn dài phải cuộn; đơn tự đến lấy (mã có `T`); đơn đặt trước (`F`) | Mỗi đơn: tem đúng. Đơn nào sai → **📄 Chữ gốc → Copy** gửi lại kèm ảnh chụp màn hình Grab |
+| E3 | Bật lại *Tự in tem*. Để GrabMerchant **chạy nền** (đang ở màn hình MotNgum) khi có đơn mới thật | Thông báo Grab → app tự mở đơn → in tem đúng. Đơn **chưa** chấp nhận cũng đọc được? (ghi lại) |
+| E4 | Để GrabMerchant **mở sẵn** trên màn hình khi có đơn mới thật | Ghi lại: Grab có bắn thông báo không? App có tự in không? Nếu chưa in, mở chi tiết đơn → app phải đọc thụ động và in |
+| E5 | Đơn mới đổ chuông lặp nhiều lần trước khi chấp nhận | App không mở lại đơn liên tục; chỉ in 1 bộ tem |
+| E6 | Chạy song song **1 ca bán** với cách làm cũ | Ghi mọi đơn: in đủ / thiếu món / sai tuỳ chọn / in trùng / không in |
+
+---
+
+## Lưu ý khi đánh giá kết quả
+
+- **Đơn đã in rồi mới có thêm món** (đọc chậm, Grab cập nhật): app **không** in lại tự động mà hiện
+  *"⚠ Đơn thay đổi sau khi đã in"* – bấm **In lại**. Ghi lại nếu gặp.
+- **Đọc thụ động + đơn dài**: nếu nhân viên mở đơn rồi để yên > 4 giây trước khi cuộn, app có thể in phần
+  đã thấy trước; phần cuộn sau sẽ hiện cảnh báo thay đổi. Ghi lại tần suất để quyết định có cần chỉnh.
+- Khi báo lỗi, gửi kèm: mã test (vd. `C3`), ảnh tem in ra, ảnh màn hình nguồn, **📄 Chữ gốc**, và vài dòng
+  **Nhật ký** trong ⚙ Cài đặt.
+
+---
+
+## Bảng kết quả
+
+Thiết bị: ______________________ · Android: ______ · Khổ tem: ______ · Ngày test: ________ · Người test: ________
+
+| Mã | Kết quả (✅/❌/⚠️) | Ghi chú |
+|---|---|---|
+| B1 | | |
+| B2 | | |
+| B3 | | |
+| B4 | | |
+| B5 | | |
+| B6 | | |
+| C1 | | |
+| C2 | | |
+| C3 | | |
+| C4 | | |
+| C5 | | |
+| C6 | | |
+| C7 | | |
+| C8 | | |
+| C9 | | |
+| C10 | | |
+| C11 | | |
+| C12 | | |
+| C13 | | |
+| D1 | | |
+| D2 | | |
+| D3 | | |
+| D4 | | |
+| E1 | | |
+| E2 | | |
+| E3 | | |
+| E4 | | |
+| E5 | | |
+| E6 | | |
