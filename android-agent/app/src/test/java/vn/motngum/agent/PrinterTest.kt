@@ -10,6 +10,12 @@ class PrinterTest {
     private val job = Tspl.job(listOf(MonoImage.from(16, 2) { _, _ -> false }), LabelSize(50, 30, 2))
     private val noSleep: (Long) -> Unit = { Thread.sleep(20) }
 
+    /** Máy in giả nhận dữ liệu trên luồng riêng: chờ tới khi điều kiện đúng (tối đa 5 giây), không chờ cố định. */
+    private fun waitUntil(cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5000
+        while (!cond() && System.currentTimeMillis() < end) Thread.sleep(20)
+    }
+
     private fun expectError(block: () -> Unit): PrinterException {
         try { block() } catch (e: PrinterException) { return e }
         fail("Phải báo lỗi máy in"); throw AssertionError()
@@ -48,6 +54,7 @@ class PrinterTest {
         val e = expectError { Printer.print("127.0.0.1", p.port, job, 3, checkStatus = true, sleep = noSleep) }
         assertEquals("Hết giấy khi đang in", e.message)
         assertTrue(e.partial)
+        waitUntil { p.receivedText.contains("PRINT 1,1") }
         assertTrue(p.receivedText.contains("PRINT 1,1"))
     }
 
@@ -61,17 +68,17 @@ class PrinterTest {
     fun printerWithoutStatusSupportStillPrints() = FakePrinter { null }.use { p ->
         Printer.print("127.0.0.1", p.port, job, 1, checkStatus = true, sleep = noSleep)
         Printer.print("127.0.0.1", p.port, job, 1, checkStatus = true, sleep = noSleep)
-        Thread.sleep(200)
-        assertEquals("chỉ hỏi 1 lần rồi nhớ là máy không hỗ trợ", 1, p.queries.get())
+        waitUntil { Regex("PRINT 1,1").findAll(p.receivedText).count() >= 2 }
         assertEquals(2, Regex("PRINT 1,1").findAll(p.receivedText).count())
+        assertEquals("chỉ hỏi 1 lần rồi nhớ là máy không hỗ trợ", 1, p.queries.get())
     }
 
     @Test
     fun statusCheckOffSendsOnlyJob() = FakePrinter { 0x04 }.use { p ->
         Printer.print("127.0.0.1", p.port, job, 1, checkStatus = false, sleep = noSleep)
-        Thread.sleep(100)
-        assertEquals(0, p.queries.get())
+        waitUntil { p.receivedText.contains("PRINT 1,1") }
         assertTrue(p.receivedText.contains("PRINT 1,1"))
+        assertEquals(0, p.queries.get())
     }
 
     @Test
