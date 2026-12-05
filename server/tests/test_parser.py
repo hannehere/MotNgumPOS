@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from motngum.config import DEFAULTS
 from motngum.parser import parse_manual, parse_order
 
@@ -185,3 +187,32 @@ def test_note_label_without_diacritics():
     assert o.items[0].note == "it ngot"
     s = parse_order(["GF-1", "1x", "Trà sữa", "Ghi chu: không đá"], GRAB)
     assert s.items[0].note == "không đá"
+
+
+# GrabMerchant giao diện tiếng Anh (Flutter), đơn GF-517 đọc trên máy quầy 2026-12-05 (mã booking / voucher đã thay)
+GF517_EN = (Path(__file__).parent / "fixtures" / "grab_en_gf517.txt").read_text(encoding="utf-8").splitlines()
+
+
+def test_english_items_for_line():
+    o = parse_order(GF517_EN, GRAB)
+    assert o.code == "GF-517"
+    assert o.expected_count == 2
+    assert o.customer == ""  # "***" là tên bị che
+    o1 = parse_order(["GF-1", "1 item for Lan", "1x", "Trà sữa"], GRAB)
+    assert (o1.expected_count, o1.customer) == (1, "Lan")
+
+
+def test_english_gf517_items():
+    o = parse_order(GF517_EN, GRAB)
+    assert [(i.qty, i.name) for i in o.items] == [(1, "Trà Đẹp “Đạp gió rẽ sóng”"), (1, "Lục trà sữa Kem Bắp")]
+    assert o.items[0].options == ["Have a good day bae", "Thạch dừa", "Đá Riêng"]
+    assert o.items[0].note == "Toping riêng"
+    assert o.items[1].options == ["Đá Riêng", "Ngọt Xíu Xiu (50%)", "size M 500ml", "Mệt thì nghỉ còn Matcha,CF để sốp lo nha"]
+
+
+def test_closed_order_screen_is_flagged():
+    assert parse_order(GF517_EN, GRAB).is_closed  # có dòng "Delivered"
+    assert not parse_order(GF229_TOP + GF229_ITEMS + GF229_BOTTOM, GRAB).is_closed
+    for status in ["Completed", "Cancelled", "Đã giao", "Đã hoàn thành", "Đã huỷ", "Đơn đã hủy"]:
+        assert parse_order(["GF-1", status, "1x", "Trà sữa"], GRAB).is_closed, status
+    assert not parse_order(["GF-1", "1x", "Trà sữa", "Completed"], GRAB).is_closed

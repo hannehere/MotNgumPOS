@@ -18,6 +18,8 @@ data class ParsedOrder(
     val items: MutableList<Item> = mutableListOf(),
     /** Số món màn hình báo ("3 món", "2 sản phẩm cho …"); 0 = không thấy. Đọc được ít ly hơn => chưa đọc hết. */
     var expectedCount: Int = 0,
+    /** Màn hình đơn đã kết thúc (đã giao / hoàn thành / huỷ) – mở lại từ lịch sử, không tự in. */
+    var isClosed: Boolean = false,
 ) {
     val cupCount: Int get() = items.sumOf { it.qty }
 }
@@ -45,8 +47,8 @@ object OrderParser {
     private val RE_NOTE = Regex(
         "^(?:ghi\\s*ch[úu]|lưu\\s*ý|note|notes|special instructions?)\\s*(?:của\\s+\\S+(?:\\s+\\S+)?)?\\s*[:：]?\\s*(.*)$", I
     )
-    /** "3 món" / "2 sản phẩm cho bảo hân" -> số món màn hình báo (+ tên khách). */
-    private val RE_ITEMS_FOR = Regex("^(\\d{1,3})\\s+(?:sản phẩm|món)(?:\\s+cho\\s+(.+))?$", I)
+    /** "3 món" / "2 sản phẩm cho bảo hân" / "2 items for ***" (Grab tiếng Anh) -> số món màn hình báo (+ tên khách). */
+    private val RE_ITEMS_FOR = Regex("^(\\d{1,3})\\s+(?:sản phẩm|món|items?)(?:\\s+(?:cho|for)\\s+(.+))?$", I)
     private val RE_CUSTOMER = Regex("^(?:khách\\s*hàng|khách|tên khách|customer|người nhận)\\s*[:：]?\\s*(.*)$", I)
     private val RE_BULLET = Regex("^[\\s•·\\-–+*▪◦>]+")
     private val RE_SPACES = Regex("[ \\t]+")
@@ -63,6 +65,14 @@ object OrderParser {
         "tổng", "tạm tính", "thành tiền", "total", "subtotal", "thanh toán", "payment",
         "phí", "fee", "khuyến mãi", "promo", "chiết khấu", "discount", "giảm giá",
         "tiền mặt", "cash", "thu khách", "doanh thu", "net",
+    )
+
+    /** Dòng trạng thái (phía trên danh sách món) của đơn đã kết thúc, tiếng Anh + tiếng Việt. */
+    private val CLOSED_STATUS = setOf(
+        "delivered", "completed", "cancelled", "canceled", "order delivered", "order completed",
+        "order cancelled", "order canceled", "picked up", "collected",
+        "đã giao", "đã giao hàng", "giao thành công", "hoàn thành", "đã hoàn thành",
+        "đã huỷ", "đã hủy", "đơn đã huỷ", "đơn đã hủy",
     )
 
     /** Các dòng giao diện (nút bấm, tiêu đề) cần bỏ qua. */
@@ -200,7 +210,7 @@ object OrderParser {
             val mFor = RE_ITEMS_FOR.matchEntire(line)
             if (mFor != null && !inItems) {
                 if (order.expectedCount == 0) order.expectedCount = mFor.groupValues[1].toInt()
-                val who = mFor.groupValues[2].trim()
+                val who = mFor.groupValues[2].trim().takeUnless { it.all { c -> c == '*' } }.orEmpty()
                 if (who.isNotEmpty() && order.customer.isEmpty()) order.customer = who
                 continue
             }
@@ -211,6 +221,8 @@ object OrderParser {
                 if (v.isNotEmpty()) { if (order.customer.isEmpty()) order.customer = v } else expect = "customer"
                 continue
             }
+
+            if (!inItems && low(line) in CLOSED_STATUS) { order.isClosed = true; continue }
 
             if (done) continue
             if (inItems && isStop(line)) { done = true; cur = null; continue }

@@ -145,6 +145,7 @@ class OrderStore private constructor(private val appContext: Context) :
             put("note", order.note); put("items_json", itemsToJson(order.items)); put("raw_text", raw)
             put("print_count", printCount); put("created_at", now); put("updated_at", now)
             put("expected_count", order.expectedCount)
+            if (order.isClosed) put("status", "done") // mở lại đơn cũ đã giao/huỷ: chỉ lưu, không tự in
         })
         if (order.code.isEmpty()) update(id, ContentValues().apply { put("code", "T$id") })
         return get(id)!!
@@ -157,6 +158,10 @@ class OrderStore private constructor(private val appContext: Context) :
     @Synchronized
     fun upsertParsed(source: String, order: ParsedOrder, raw: String): Pair<StoredOrder, String> {
         val existing = findRecent(source, order.code) ?: return insert(source, order, raw) to "created"
+        if (order.isClosed && existing.status == "new" && existing.printCount <= 0) {
+            // Đơn chưa in mà giờ đã giao/huỷ: không in tem cho đơn đã xong nữa
+            update(existing.id, ContentValues().apply { put("status", "done") })
+        }
         val newJson = itemsToJson(order.items)
         if (newJson == itemsToJson(existing.items) || order.cupCount < existing.cupCount) return existing to "unchanged"
         if (existing.status == "new") {

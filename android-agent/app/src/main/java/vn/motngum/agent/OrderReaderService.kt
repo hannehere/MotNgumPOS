@@ -402,13 +402,14 @@ class OrderReaderService : AccessibilityService() {
             .firstOrNull { it.packageName?.toString() in prefs.packages }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun collect(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
-        if (node == null || depth > 60) return
-        val text = node.text?.toString()?.trim().orEmpty()
-        val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        if (text.isNotEmpty()) text.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach(out::add)
-        else if (desc.isNotEmpty() && node.childCount == 0) out.add(desc)
-        for (i in 0 until node.childCount) collect(node.getChild(i), out, depth + 1)
+        out += ScreenText.collect(
+            node,
+            text = { it.text?.toString() },
+            desc = { it.contentDescription?.toString() },
+            children = { n -> (0 until n.childCount).map { n.getChild(it) } },
+        )
     }
 
     private fun dedupeAdjacent(lines: List<String>): List<String> {

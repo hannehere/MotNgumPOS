@@ -31,8 +31,12 @@ object OrderManager {
         if (parsed.code.isEmpty() || parsed.items.isEmpty()) return null
         val store = OrderStore.get(context)
         val (order, action) = store.upsertParsed(sourceFor(pkg), parsed, lines.joinToString("\n"))
-        store.archiveReceivedOrder(order.source, "local:${order.id}", order.createdAt)
-        AgentLog.add("Đơn ${order.code}: $action – ${order.cupCount} ly")
+        // Đơn cũ mở lại từ lịch sử (đã giao/huỷ) không tính là đơn nhận mới
+        if (!parsed.isClosed) store.archiveReceivedOrder(order.source, "local:${order.id}", order.createdAt)
+        AgentLog.add(
+            if (parsed.isClosed) "Đơn ${order.code} đã giao/huỷ – chỉ lưu, không tự in (${order.cupCount} ly)"
+            else "Đơn ${order.code}: $action – ${order.cupCount} ly"
+        )
         if (action != "unchanged") {
             notifyChanged()
             scheduleAutoPrint(context)

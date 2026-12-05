@@ -30,6 +30,8 @@ class ParsedOrder:
     items: list[Item] = field(default_factory=list)
     # Số món màn hình báo ("3 món", "2 sản phẩm cho …"); 0 = không thấy. Đọc được ít ly hơn => đơn chưa đọc hết.
     expected_count: int = 0
+    # Màn hình đơn đã kết thúc (đã giao / hoàn thành / huỷ) – mở lại từ lịch sử, không tự in.
+    is_closed: bool = False
 
     @property
     def cup_count(self) -> int:
@@ -64,6 +66,14 @@ STOP_WORDS = [
     "tiền mặt", "cash", "thu khách", "doanh thu", "net",
 ]
 # Các dòng giao diện (nút bấm, tiêu đề) cần bỏ qua.
+# Dòng trạng thái (phía trên danh sách món) của đơn đã kết thúc, tiếng Anh + tiếng Việt
+CLOSED_STATUS = {
+    "delivered", "completed", "cancelled", "canceled", "order delivered", "order completed",
+    "order cancelled", "order canceled", "picked up", "collected",
+    "đã giao", "đã giao hàng", "giao thành công", "hoàn thành", "đã hoàn thành",
+    "đã huỷ", "đã hủy", "đơn đã huỷ", "đơn đã hủy",
+}
+
 IGNORE_EXACT = {
     "chấp nhận", "accept", "từ chối", "reject", "decline", "in", "print", "in hóa đơn",
     "in hoá đơn", "chi tiết đơn hàng", "order details", "chi tiết", "món", "items", "item",
@@ -83,8 +93,8 @@ RE_UI_NOISE = [
     re.compile(r"^(thời gian làm đơn dự kiến|làm xong đơn trong|vui lòng chuẩn bị xong|"
                r"có vẻ đơn hàng cần nhiều thời gian|nhấn nút quay lại hai lần)"),
 ]
-# "3 món" / "2 sản phẩm cho bảo hân" -> số món màn hình báo (+ tên khách)
-RE_ITEMS_FOR = re.compile(r"^(\d{1,3})\s+(?:sản phẩm|món)(?:\s+cho\s+(.+))?$", re.I)
+# "3 món" / "2 sản phẩm cho bảo hân" / "2 items for ***" (Grab tiếng Anh) -> số món màn hình báo (+ tên khách)
+RE_ITEMS_FOR = re.compile(r"^(\d{1,3})\s+(?:sản phẩm|món|items?)(?:\s+(?:cho|for)\s+(.+))?$", re.I)
 OPTION_HINTS = [
     "size", "đường", "đá", "sugar", "ice", "topping", "thêm", "ít", "nhiều", "không",
     "nóng", "lạnh", "%", "trân châu", "thạch", "kem", "pudding", "upsize",
@@ -221,8 +231,9 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
         m = RE_ITEMS_FOR.match(line)
         if m and not in_items:
             order.expected_count = order.expected_count or int(m.group(1))
-            if m.group(2):
-                order.customer = order.customer or m.group(2).strip()
+            who = (m.group(2) or "").strip()
+            if who and set(who) != {"*"}:  # Grab che tên khách thành "***"
+                order.customer = order.customer or who
             continue
 
         m = RE_CUSTOMER.match(line)
@@ -231,6 +242,10 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
                 order.customer = order.customer or m.group(1).strip()
             else:
                 expect = "customer"
+            continue
+
+        if not in_items and _low(line) in CLOSED_STATUS:
+            order.is_closed = True
             continue
 
         if done:
