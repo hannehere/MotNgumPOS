@@ -94,12 +94,21 @@ object OrderManager {
     }
 
     fun sendRaw(context: Context, data: ByteArray, labelCount: Int = 0, done: (String?) -> Unit) {
-        val prefs = Prefs(context)
+        val ctx = context.applicationContext
+        val prefs = Prefs(ctx)
         printer.execute {
             val err = try {
                 Printer.print(prefs.printerHost, prefs.printerPort, data, labelCount, prefs.printerStatusCheck && labelCount > 0)
                 null
             } catch (e: Exception) {
+                if (labelCount > 0) {
+                    val printerError = e as? PrinterException
+                    PrinterAlerts.rawPrintFailed(
+                        ctx,
+                        printerError?.message ?: e.message ?: "Lỗi máy in",
+                        printerError?.partial ?: false,
+                    )
+                }
                 "Không in được: ${e.message}"
             }
             notifyChanged()

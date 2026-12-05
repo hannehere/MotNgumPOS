@@ -14,7 +14,18 @@ import android.os.Build
 object PrinterAlerts {
     private const val CHANNEL = "printer_alerts"
     private const val READY_ID = 1
+    private const val RAW_PRINT_FAILURE_ID = 2
     @Volatile private var lastBeepAt = 0L
+
+    fun rawPrintFailed(ctx: Context, reason: String, partial: Boolean) {
+        val text = if (partial) {
+            "$reason. Có thể đã ra một phần tem – kiểm tra rồi chỉ in lại tem còn thiếu."
+        } else {
+            "$reason. Chưa in tem nào – kiểm tra máy in rồi thử lại."
+        }
+        notify(ctx, RAW_PRINT_FAILURE_ID, "⚠ In lỗi", text)
+        beep()
+    }
 
     fun printFailed(ctx: Context, order: StoredOrder, reason: String, partial: Boolean) {
         val text = if (partial) "$reason. Có thể đã ra một phần tem – kiểm tra rồi bấm In lại."
@@ -24,9 +35,23 @@ object PrinterAlerts {
     }
 
     fun printerReady(ctx: Context, needReprint: Int) {
+        clearResolvedFailures(ctx)
         val text = if (needReprint > 0) "Còn $needReprint đơn in lỗi giữa chừng – mở app, bấm In lại."
         else "Đã tự in lại các đơn đang chờ."
         notify(ctx, READY_ID, "✅ Máy in đã sẵn sàng", text)
+    }
+
+    private fun clearResolvedFailures(ctx: Context) {
+        runCatching {
+            val manager = ctx.getSystemService(NotificationManager::class.java)
+            manager.activeNotifications.forEach { active ->
+                val notification = active.notification
+                val title = notification.extras.getString(Notification.EXTRA_TITLE).orEmpty()
+                val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+                val partial = text.contains("có thể đã ra một phần tem", ignoreCase = true)
+                if (title.startsWith("⚠ In lỗi") && !partial) manager.cancel(active.tag, active.id)
+            }
+        }.onFailure { AgentLog.add("Không xoá được cảnh báo máy in cũ: ${it.message}") }
     }
 
     private fun notify(ctx: Context, id: Int, title: String, text: String) {
