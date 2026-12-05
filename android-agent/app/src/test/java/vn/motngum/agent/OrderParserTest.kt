@@ -210,4 +210,32 @@ class OrderParserTest {
             "Nhấn nút quay lại hai lần sẽ đóng ứng dụng").forEach { assertEquals(it, true, OrderParser.isUiNoise(it)) }
         listOf("ít đá", "size L 700ml", "Ngọt Nhiều (150%)", "GF-229").forEach { assertEquals(it, false, OrderParser.isUiNoise(it)) }
     }
+
+    // ---- Số món màn hình báo (C6: đọc thụ động trên máy 720×1600 chỉ thấy món đầu) ---------
+    @Test
+    fun expectedCountFromHeaderDetectsUnreadItems() {
+        val top = OrderParser.parse(screenA.take(12), grab)
+        assertEquals(3, top.expectedCount)
+        assertEquals(1, top.cupCount)
+        assertEquals(3, OrderParser.parse(screenA, grab).expectedCount)
+    }
+
+    @Test
+    fun expectedCountFromGrabVnItemsForLine() {
+        val o = OrderParser.parse(gf229Top + gf229Item1 + gf229Item2 + gf229Bottom, grab)
+        assertEquals(2, o.expectedCount)
+        assertEquals("bảo hân", o.customer)
+    }
+
+    @Test
+    fun expectedCountAbsent() = assertEquals(0, OrderParser.parse(screenB, grab).expectedCount)
+
+    @Test
+    fun noteLabelWithoutDiacritics() {
+        val m = OrderParser.parseManual("2x Tra sua | Size L | ghi chu: it ngot")
+        assertEquals(listOf("Size L"), m.items[0].options)
+        assertEquals("it ngot", m.items[0].note)
+        val s = OrderParser.parse(listOf("GF-1", "1x", "Trà sữa", "Ghi chu: không đá"), grab)
+        assertEquals("không đá", s.items[0].note)
+    }
 }

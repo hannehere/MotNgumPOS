@@ -162,6 +162,10 @@ class OrdersActivity : Activity() {
         card.addView(head)
         if (o.customer.isNotBlank()) card.addView(small(o.customer, muted))
         if (o.changedAfterPrint) card.addView(small("⚠ Đơn thay đổi sau khi đã in — kiểm tra & in lại", warn, bold = true))
+        if (o.isIncomplete && o.status == "new" && o.printCount == 0) card.addView(small(
+            "⚠ Mới đọc ${o.cupCount}/${o.expectedCount} món — cuộn hết đơn để app tự in, hoặc bấm “In tem”",
+            warn, bold = true,
+        ))
         if (o.printError.isNotBlank()) {
             val hint = if (o.printCount == 0 && o.status == "new" && Prefs(this).autoPrint)
                 "chưa ra tem nào – thay giấy/đóng nắp xong app sẽ tự in"

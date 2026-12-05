@@ -158,3 +158,30 @@ def test_grab_vn_gf229_sheet_after_list():
 def test_grab_vn_gf229_sheet_in_the_middle_of_partial_screen():
     # Lần đọc khi chưa cuộn tới phần tổng: bảng thời gian nằm ngay sau món cuối đang thấy
     check_gf229(parse_order(GF229_TOP + GF229_ITEMS + GF229_SHEET + GF229_BOTTOM, GRAB))
+
+
+def test_expected_count_from_header_detects_unread_items():
+    # Màn hình 720×1600: đọc thụ động mới thấy món đầu, dòng "3 món" cho biết còn thiếu
+    top = SCREEN_A.strip().splitlines()[:12]
+    o = parse_order(top, GRAB)
+    assert o.expected_count == 3
+    assert o.cup_count == 1
+    assert parse_order(SCREEN_A, GRAB).expected_count == 3
+
+
+def test_expected_count_from_grab_vn_items_for_line():
+    o = parse_order(GF229_TOP + GF229_ITEMS + GF229_BOTTOM, GRAB)
+    assert o.expected_count == 2
+    assert o.customer == "bảo hân"
+
+
+def test_expected_count_absent():
+    assert parse_order(SCREEN_B, GRAB).expected_count == 0
+
+
+def test_note_label_without_diacritics():
+    o = parse_manual("2x Tra sua | Size L | ghi chu: it ngot")
+    assert o.items[0].options == ["Size L"]
+    assert o.items[0].note == "it ngot"
+    s = parse_order(["GF-1", "1x", "Trà sữa", "Ghi chu: không đá"], GRAB)
+    assert s.items[0].note == "không đá"

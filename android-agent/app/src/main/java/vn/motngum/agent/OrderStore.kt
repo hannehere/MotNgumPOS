@@ -27,8 +27,13 @@ data class StoredOrder(
     val updatedAt: Long,
     /** Lý do lần in gần nhất bị lỗi (hết giấy, mở nắp, mất kết nối…); rỗng = không lỗi. */
     val printError: String = "",
+    /** Số món màn hình báo; 0 = không biết. */
+    val expectedCount: Int = 0,
 ) {
     val cupCount: Int get() = items.sumOf { it.qty }
+
+    /** Mới đọc được ít ly hơn số món màn hình báo (vd. đơn dài chưa cuộn hết) – chưa tự in. */
+    val isIncomplete: Boolean get() = expectedCount > cupCount
 }
 
 data class DailyArchive(
@@ -53,7 +58,7 @@ data class QueuedNotification(
 
 /** Lưu đơn trong SQLite trên máy (không cần máy tính / internet). */
 class OrderStore private constructor(private val appContext: Context) :
-    SQLiteOpenHelper(appContext, "motngum.db", null, 4) {
+    SQLiteOpenHelper(appContext, "motngum.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -64,7 +69,7 @@ class OrderStore private constructor(private val appContext: Context) :
                 status TEXT NOT NULL DEFAULT 'new', changed_after_print INTEGER NOT NULL DEFAULT 0,
                 print_count INTEGER NOT NULL DEFAULT 0, raw_text TEXT NOT NULL DEFAULT '',
                 screenshot TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-                print_error TEXT NOT NULL DEFAULT '')"""
+                print_error TEXT NOT NULL DEFAULT '', expected_count INTEGER NOT NULL DEFAULT 0)"""
         )
         db.execSQL("CREATE INDEX idx_code ON orders(source, code, created_at)")
         db.execSQL("CREATE INDEX idx_status ON orders(status)")
@@ -87,6 +92,9 @@ class OrderStore private constructor(private val appContext: Context) :
         }
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE orders ADD COLUMN print_error TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE orders ADD COLUMN expected_count INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -136,6 +144,7 @@ class OrderStore private constructor(private val appContext: Context) :
             put("source", source); put("code", order.code); put("customer", order.customer)
             put("note", order.note); put("items_json", itemsToJson(order.items)); put("raw_text", raw)
             put("print_count", printCount); put("created_at", now); put("updated_at", now)
+            put("expected_count", order.expectedCount)
         })
         if (order.code.isEmpty()) update(id, ContentValues().apply { put("code", "T$id") })
         return get(id)!!
@@ -153,6 +162,7 @@ class OrderStore private constructor(private val appContext: Context) :
         if (existing.status == "new") {
             update(existing.id, ContentValues().apply {
                 put("items_json", newJson); put("raw_text", raw)
+                if (order.expectedCount > existing.expectedCount) put("expected_count", order.expectedCount)
                 if (order.customer.isNotEmpty()) put("customer", order.customer)
                 if (order.note.isNotEmpty()) put("note", order.note)
             })
@@ -206,12 +216,12 @@ class OrderStore private constructor(private val appContext: Context) :
     @Synchronized
     fun setScreenshot(id: Long, path: String) = update(id, ContentValues().apply { put("screenshot", path) }, touch = false)
 
-    /** Đơn mới, chưa in, không thay đổi trong delayMs => tới lúc in. */
+    /** Đơn mới, chưa in, đã đọc đủ số món màn hình báo, không thay đổi trong delayMs => tới lúc in. */
     @Synchronized
     fun dueForPrint(delayMs: Long): List<StoredOrder> = readableDatabase.rawQuery(
         "SELECT * FROM orders WHERE status='new' AND print_count=0 AND items_json!='[]' AND updated_at<=? ORDER BY id",
         arrayOf((System.currentTimeMillis() - delayMs).toString()),
-    ).use { c -> buildList { while (c.moveToNext()) add(row(c)) } }
+    ).use { c -> buildList { while (c.moveToNext()) add(row(c)) } }.filterNot { it.isIncomplete }
 
     @Synchronized
     fun deleteOlderThan(days: Int) {
@@ -430,7 +440,7 @@ class OrderStore private constructor(private val appContext: Context) :
             items = itemsFromJson(s("items_json")), status = s("status"),
             changedAfterPrint = i("changed_after_print") != 0L, printCount = i("print_count").toInt(),
             rawText = s("raw_text"), screenshot = s("screenshot"), createdAt = i("created_at"), updatedAt = i("updated_at"),
-            printError = s("print_error"),
+            printError = s("print_error"), expectedCount = i("expected_count").toInt(),
         )
     }
 

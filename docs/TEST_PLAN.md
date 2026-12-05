@@ -248,7 +248,7 @@ Mong đợi:
 
 ## Bảng kết quả
 
-Thiết bị: ______________________ · Android: ______ · Khổ tem: ______ · Ngày test: ________ · Người test: ________
+Thiết bị: Realme RMX3939 · Android: 14 · Khổ tem: 50 × 30 · Ngày test: 2026-12-05 (phần C) · Người test: Claude qua adb + chủ quán xem tem
 
 | Mã | Kết quả (✅/❌/⚠️) | Ghi chú |
 |---|---|---|
@@ -267,20 +267,20 @@ Thiết bị: ______________________ · Android: ______ · Khổ tem: ______ · 
 | B13 | | |
 | B14 | | |
 | B15 | | |
-| C1 | | |
-| C2 | | |
-| C3 | | |
-| C3b | | |
-| C4 | | |
-| C5 | | |
-| C6 | | |
-| C7 | | |
-| C8 | | |
-| C9 | | |
-| C10 | | |
-| C11 | | |
-| C12 | | |
-| C13 | | |
+| C1 | ⚠️ | Đọc đúng 3 ly, tem đúng nội dung, ra đủ 3 tem. Lần in đầu: máy in rớt mạng (ARP lỗi). Lần tự in lại: app báo *"Mở đầu in khi đang in"* dù tem ra đủ, nắp đóng → báo sai, chưa lặp lại được (probe ESC!? luôn trả `0x00`, kể cả lúc đang in). Chạy lại sau sửa: ✅ |
+| C2 | ✅ | 91812 → 91813 → 91814 đọc lần lượt, 9 tem đúng thứ tự |
+| C3 | ✅ | 2 tem đúng, không tên nhóm, không ô vuông lỗi |
+| C3b | ✅ | 2 tem đúng; không in tên nhóm / giờ đếm ngược / "Chỉnh sửa đơn hàng"; không nhân đôi; thông báo đúng dạng Grab |
+| C4 | ✅ | Tự cuộn, 4 tem × 3 tuỳ chọn + "đơn mô phỏng 1…4"; không vào *Cần kiểm tra* |
+| C5 | ✅ | Mở 1 lần, 3 tem, nhật ký có 2 dòng "Bỏ qua thông báo lặp lại…" |
+| C6 | ❌ → ✅ | **Lỗi**: màn hình 720×1600 chỉ thấy món đầu → sau 4 giây in **1/3 tem** dù màn hình ghi "3 món" (cuộn sau đó mới báo "Đơn thay đổi sau khi đã in"). **Đã sửa**: parser đọc "N món" / "N sản phẩm cho …"; đọc được ít ly hơn thì không tự in, thẻ đơn hiện "⚠ Mới đọc x/N món". Test lại trên máy: để yên 12 giây không in, cuộn tới đủ 3 ly → in 3 tem. Bước 4 (đơn dài, tự cuộn tay): app không tự cuộn, in đủ 4 tem ✅. Mở lại đơn không in thêm ✅. Lưu ý: trên Realme, bấm vào **nhóm** thông báo (≥ 2 thông báo gộp) chỉ mở app và xoá cả nhóm, đơn không được đọc |
+| C7 | ❌ → ✅ | Lần 1 (máy còn **khoá vuốt**): màn hình sáng lại nhưng keyguard che → 3 đơn hết hạn 2 phút, vào *Cần kiểm tra*; mở khoá xong app **không** tự đọc lại. Đặt *Khoá màn hình: Không* rồi chạy lại: đọc đủ 3 đơn, 9 tem ✅ |
+| C8 | ✅ | Nhật ký "Đơn đã xếp hàng; bật Trợ năng…"; sau khi huỷ thông báo: *Cần kiểm tra* với lý do "Thông báo không còn hoạt động…" |
+| C9 | ✅ | Bật lại Trợ năng → tự mở, đọc, in 3 tem |
+| C10 | — | Chưa làm (cần rút LAN). C1 đã cho thấy: máy in mất mạng → đơn ở *Mới / chờ in* + "In lỗi", tự in khi máy in có lại |
+| C11 | ⚠️ | Xem tem, in riêng 1 tem, In lại, Xong/Mở lại, Huỷ (có hỏi), Chữ gốc + Copy, Ảnh đều đúng. Một lần bấm **In lại** ngay sau khi in xong bị mất (danh sách vẽ lại đúng lúc bấm) – bấm lại thì in. Chưa thử dán sang Zalo |
+| C12 | ✅ | 3 tem, mã `T17`, không có nhãn GRAB, *Hôm nay* không tăng. (Nhập không dấu do adb; "ghi chu:" không dấu từng bị in thành tuỳ chọn → đã sửa parser) |
+| C13 | ✅ | 2026-12-05: 16 đơn, grabsimulator: 16 (= 1 đơn phần B + 15 đơn đọc được ở phần C; đơn tại quầy không tính) |
 | D1 | | |
 | D2 | | |
 | D3 | | |

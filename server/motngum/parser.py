@@ -28,6 +28,8 @@ class ParsedOrder:
     customer: str = ""
     note: str = ""
     items: list[Item] = field(default_factory=list)
+    # Số món màn hình báo ("3 món", "2 sản phẩm cho …"); 0 = không thấy. Đọc được ít ly hơn => đơn chưa đọc hết.
+    expected_count: int = 0
 
     @property
     def cup_count(self) -> int:
@@ -46,7 +48,7 @@ RE_TRAILING_PRICE = re.compile(rf"\s+[-+]?\d{{1,3}}(?:[.,]\d{{3}})+\s*{_CUR}?$|\
 RE_QTY_FIRST = re.compile(r"^(\d{1,2})\s*[xX×*]\s*(\S.*)$")
 RE_QTY_ONLY = re.compile(r"^(?:[xX×]\s*)?(\d{1,2})\s*[xX×]?$")  # "2x", "2 x", "x2"
 RE_NAME_QTY = re.compile(r"^(\S.*?)\s+[xX×]\s*(\d{1,2})$")
-RE_NOTE = re.compile(r"^(?:ghi\s*chú|lưu\s*ý|note|notes|special instructions?)\s*(?:của\s+\S+(?:\s+\S+)?)?\s*[:：]?\s*(.*)$", re.I)
+RE_NOTE = re.compile(r"^(?:ghi\s*ch[úu]|lưu\s*ý|note|notes|special instructions?)\s*(?:của\s+\S+(?:\s+\S+)?)?\s*[:：]?\s*(.*)$", re.I)
 RE_CUSTOMER = re.compile(r"^(?:khách\s*hàng|khách|tên khách|customer|người nhận)\s*[:：]?\s*(.*)$", re.I)
 RE_BULLET = re.compile(r"^[\s•·\-–+*▪◦>]+")
 # Ghi chú kiểu Grab VN: `Như - 'ÍT ĐÁ'` (tên người đặt - 'nội dung'), có thể xuống nhiều dòng
@@ -81,8 +83,8 @@ RE_UI_NOISE = [
     re.compile(r"^(thời gian làm đơn dự kiến|làm xong đơn trong|vui lòng chuẩn bị xong|"
                r"có vẻ đơn hàng cần nhiều thời gian|nhấn nút quay lại hai lần)"),
 ]
-# "2 sản phẩm cho bảo hân" -> tên khách
-RE_ITEMS_FOR = re.compile(r"^\d+\s+(?:sản phẩm|món)\s+cho\s+(.+)$", re.I)
+# "3 món" / "2 sản phẩm cho bảo hân" -> số món màn hình báo (+ tên khách)
+RE_ITEMS_FOR = re.compile(r"^(\d{1,3})\s+(?:sản phẩm|món)(?:\s+cho\s+(.+))?$", re.I)
 OPTION_HINTS = [
     "size", "đường", "đá", "sugar", "ice", "topping", "thêm", "ít", "nhiều", "không",
     "nóng", "lạnh", "%", "trân châu", "thạch", "kem", "pudding", "upsize",
@@ -218,7 +220,9 @@ def parse_order(raw: str | Iterable[str], code_patterns: Iterable[str] = ()) -> 
 
         m = RE_ITEMS_FOR.match(line)
         if m and not in_items:
-            order.customer = order.customer or m.group(1).strip()
+            order.expected_count = order.expected_count or int(m.group(1))
+            if m.group(2):
+                order.customer = order.customer or m.group(2).strip()
             continue
 
         m = RE_CUSTOMER.match(line)

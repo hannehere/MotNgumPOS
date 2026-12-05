@@ -16,6 +16,8 @@ data class ParsedOrder(
     var customer: String = "",
     var note: String = "",
     val items: MutableList<Item> = mutableListOf(),
+    /** Số món màn hình báo ("3 món", "2 sản phẩm cho …"); 0 = không thấy. Đọc được ít ly hơn => chưa đọc hết. */
+    var expectedCount: Int = 0,
 ) {
     val cupCount: Int get() = items.sumOf { it.qty }
 }
@@ -41,10 +43,10 @@ object OrderParser {
     private val RE_QTY_ONLY = Regex("^(?:[xX×]\\s*)?(\\d{1,2})\\s*[xX×]?$")
     private val RE_NAME_QTY = Regex("^(\\S.*?)\\s+[xX×]\\s*(\\d{1,2})$")
     private val RE_NOTE = Regex(
-        "^(?:ghi\\s*chú|lưu\\s*ý|note|notes|special instructions?)\\s*(?:của\\s+\\S+(?:\\s+\\S+)?)?\\s*[:：]?\\s*(.*)$", I
+        "^(?:ghi\\s*ch[úu]|lưu\\s*ý|note|notes|special instructions?)\\s*(?:của\\s+\\S+(?:\\s+\\S+)?)?\\s*[:：]?\\s*(.*)$", I
     )
-    /** "2 sản phẩm cho bảo hân" -> tên khách. */
-    private val RE_ITEMS_FOR = Regex("^\\d+\\s+(?:sản phẩm|món)\\s+cho\\s+(.+)$", I)
+    /** "3 món" / "2 sản phẩm cho bảo hân" -> số món màn hình báo (+ tên khách). */
+    private val RE_ITEMS_FOR = Regex("^(\\d{1,3})\\s+(?:sản phẩm|món)(?:\\s+cho\\s+(.+))?$", I)
     private val RE_CUSTOMER = Regex("^(?:khách\\s*hàng|khách|tên khách|customer|người nhận)\\s*[:：]?\\s*(.*)$", I)
     private val RE_BULLET = Regex("^[\\s•·\\-–+*▪◦>]+")
     private val RE_SPACES = Regex("[ \\t]+")
@@ -197,7 +199,9 @@ object OrderParser {
 
             val mFor = RE_ITEMS_FOR.matchEntire(line)
             if (mFor != null && !inItems) {
-                if (order.customer.isEmpty()) order.customer = mFor.groupValues[1].trim()
+                if (order.expectedCount == 0) order.expectedCount = mFor.groupValues[1].toInt()
+                val who = mFor.groupValues[2].trim()
+                if (who.isNotEmpty() && order.customer.isEmpty()) order.customer = who
                 continue
             }
 
