@@ -277,17 +277,17 @@ Thiết bị: Realme RMX3939 · Android: 14 · Khổ tem: 50 × 30 · Ngày test
 | C7 | ❌ → ✅ | Lần 1 (máy còn **khoá vuốt**): màn hình sáng lại nhưng keyguard che → 3 đơn hết hạn 2 phút, vào *Cần kiểm tra*; mở khoá xong app **không** tự đọc lại. Đặt *Khoá màn hình: Không* rồi chạy lại: đọc đủ 3 đơn, 9 tem ✅ |
 | C8 | ✅ | Nhật ký "Đơn đã xếp hàng; bật Trợ năng…"; sau khi huỷ thông báo: *Cần kiểm tra* với lý do "Thông báo không còn hoạt động…" |
 | C9 | ✅ | Bật lại Trợ năng → tự mở, đọc, in 3 tem |
-| C10 | — | Chưa làm (cần rút LAN). C1 đã cho thấy: máy in mất mạng → đơn ở *Mới / chờ in* + "In lỗi", tự in khi máy in có lại |
+| C10 | ✅ | Rút LAN: đơn lưu ở *Mới / chờ in* với "⚠ In lỗi: Không kết nối được máy in…", thanh trên "Mất kết nối · ⚠ In lỗi: 1 đơn"; không in lại liên tục. Cắm lại LAN → app **tự** in 3 tem sau ~10 giây (không cần bấm In tem), đơn sang *Đã in* |
 | C11 | ⚠️ | Xem tem, in riêng 1 tem, In lại, Xong/Mở lại, Huỷ (có hỏi), Chữ gốc + Copy, Ảnh đều đúng. Một lần bấm **In lại** ngay sau khi in xong bị mất (danh sách vẽ lại đúng lúc bấm) – bấm lại thì in. Chưa thử dán sang Zalo |
 | C12 | ✅ | 3 tem, mã `T17`, không có nhãn GRAB, *Hôm nay* không tăng. (Nhập không dấu do adb; "ghi chu:" không dấu từng bị in thành tuỳ chọn → đã sửa parser) |
 | C13 | ✅ | 2026-12-05: 16 đơn, grabsimulator: 16 (= 1 đơn phần B + 15 đơn đọc được ở phần C; đơn tại quầy không tính) |
-| D1 | | |
-| D2 | | |
-| D3 | | |
-| D4 | | |
-| E1 | | |
-| E2 | | |
-| E3 | | |
-| E4 | | |
-| E5 | | |
-| E6 | | |
+| D1 | ❌ → ✅ | Lần 1: máy còn khoá **mã PIN/hình vẽ** → sau khởi động dừng ở "Unlock for all features and data", MotNgum không chạy, Trợ năng không bind. Bỏ khoá màn hình (Không) rồi khởi động lại: Trợ năng + nghe thông báo tự lên, đơn mẫu đọc & in 3 tem không cần mở app |
+| D2 | — | Chưa làm (để chung với E3–E6 ngày mai: đơn thật đầu tiên sau ≥ 2 giờ máy để yên) |
+| D3 | ✅ | Tắt WiFi: đơn vẫn lưu, "In lỗi … Network is unreachable"; có mạng lại → tự in 3 tem. Lưu ý: Realme tự bật lại WiFi sau ~30 giây nên thời gian mất mạng < 1 phút |
+| D4 | ⚠️ | 10 đơn (3 + 3 + 3 + 1), 30 tem, đúng thứ tự, Hàng chờ đọc trống. Nhưng khi đơn tới liên tục, đơn đã đọc xong vẫn **chờ tới khi yên 4 giây mới in** (GF-82329 đọc 14:29:45, in 14:30:14) – bộ hẹn giờ in dùng chung bị đặt lại mỗi lần có đơn thay đổi |
+| E1 | ❌ → ✅ | GrabMerchant 4.203.0 giao diện **tiếng Anh**, viết bằng Flutter. Lỗi 1: một số đơn (GF-517) đọc ra chỉ 2 dòng ("GF-517 \| Booking ID") vì Flutter đặt cả khối món vào content-desc của nút có biểu tượng con, app chỉ đọc content-desc ở nút lá → **không tạo đơn**. Lỗi 2: dòng "2 items for …" không được hiểu (không biết số món). **Đã sửa** (ScreenText + parser), cài lại: GF-517 đọc đủ 2 ly ngay khi mở. Lỗi 3: mở lại đơn **đã giao** trong lịch sử → app coi là đơn mới và tự in (đã in nhầm 13 tem của 6 đơn cũ khi bật lại Tự in). **Đã sửa**: màn hình có dòng trạng thái *Delivered / Completed / Cancelled / Đã giao / Hoàn thành / Đã huỷ* → chỉ lưu ở *Xong*, không tự in, không tính vào *Hôm nay*. Thử trên máy (Tự in bật): mở GF-863 (đơn 04/12) → "đã giao/huỷ – chỉ lưu", không ra tem |
+| E2 | ✅ | 14 đơn đã hoàn thành hôm nay (GF-110, 611, 915, 115, 517, 974, 979, 947, 114, 899, 650, 737, 033, 015): 1 món / 2 món / 3 món, topping, ô ghi chú món ("Ít đá", "Toping riêng", "Để riêng topping và đá"), đơn nhóm có tên từng người, lời nhắn dài, đồ nóng – **tất cả tách đúng** (đối chiếu chữ trên màn hình Grab). Chưa có đơn món 2x, tự đến lấy (T), đặt trước (F) để thử |
+| E3 | — | Chưa làm: 05/12 Grab báo quán đóng tới CN 6:00, không có đơn thật. Lưu ý khi test: GrabMerchant đang để **tiếng Anh**; thông báo tiếng Anh cần khớp "Từ khoá thông báo" (`đơn\|order\|món`) |
+| E4 | — | Chưa làm (như E3) |
+| E5 | — | Chưa làm (như E3) |
+| E6 | — | Chưa làm (như E3) |
